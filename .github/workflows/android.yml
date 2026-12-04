@@ -29,8 +29,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Installer le SDK Android
-        uses: android-actions/setup-android@v3
+      - name: Préparer le SDK Android (déjà présent sur GitHub)
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK Android : $SDK"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SM" ] || SM="$(ls -d $SDK/cmdline-tools/*/bin/sdkmanager | head -1)"
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+          "$SM" "platforms;android-34" "build-tools;34.0.0" "platform-tools" > /dev/null
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
       - name: Installer Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -44,6 +52,7 @@ jobs:
           P=android/app/src/main
           mkdir -p $P/java/fr/streamhub/tv $P/assets $P/res/drawable $P/res/mipmap-anydpi-v26 $P/res/values
           cp iptv_hub.html $P/assets/iptv_hub.html
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
           cat > android/settings.gradle <<'EOF'
           pluginManagement {
