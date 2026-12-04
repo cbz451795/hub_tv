@@ -263,7 +263,7 @@ jobs:
                           fullCallback = callback;
                           root.addView(view, new FrameLayout.LayoutParams(-1, -1));
                           web.setVisibility(View.GONE);
-                          setImmersive(true);
+                          setFullscreenMode(true);
                       }
 
                       @Override
@@ -343,7 +343,7 @@ jobs:
               }
 
               @SuppressWarnings("deprecation")
-              private void setImmersive(boolean on) {
+              private void setFullscreenMode(boolean on) {
                   if (on) {
                       getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                       getWindow().getDecorView().setSystemUiVisibility(
@@ -360,7 +360,7 @@ jobs:
                   root.removeView(fullView);
                   fullView = null;
                   web.setVisibility(View.VISIBLE);
-                  setImmersive(false);
+                  setFullscreenMode(false);
                   if (fullCallback != null) fullCallback.onCustomViewHidden();
                   fullCallback = null;
               }
