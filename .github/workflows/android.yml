@@ -1,1 +1,518 @@
-x
+# ============================================================================
+#  StreamHub — construction automatique de l'appli Android (APK)
+#  Ce fichier génère tout le projet Android, y place iptv_hub.html,
+#  compile l'APK puis le publie dans l'onglet « Releases » du dépôt.
+# ============================================================================
+name: Construire l'appli Android
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'iptv_hub.html'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Installer le SDK Android
+        uses: android-actions/setup-android@v3
+
+      - name: Installer Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Générer le projet Android
+        run: |
+          set -e
+          test -f iptv_hub.html || { echo "::error::iptv_hub.html est absent à la racine du dépôt"; exit 1; }
+          P=android/app/src/main
+          mkdir -p $P/java/fr/streamhub/tv $P/assets $P/res/drawable $P/res/mipmap-anydpi-v26 $P/res/values
+          cp iptv_hub.html $P/assets/iptv_hub.html
+
+          cat > android/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "StreamHub"
+          include ':app'
+          EOF
+
+          cat > android/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          EOF
+
+          cat > android/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          android.useAndroidX=false
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat > android/app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'fr.streamhub.tv'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "fr.streamhub.tv"
+                  minSdk 26
+                  targetSdk 34
+                  versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
+                  versionName "1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+              }
+
+              signingConfigs {
+                  release {
+                      storeFile file("../../signing/streamhub.jks")
+                      storePassword "streamhub"
+                      keyAlias "streamhub"
+                      keyPassword "streamhub"
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      signingConfig signingConfigs.release
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              lint {
+                  checkReleaseBuilds false
+                  abortOnError false
+              }
+          }
+          EOF
+
+          cat > $P/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+              <!-- Fonctionne sur téléphone, tablette ET Android TV / box -->
+              <uses-feature android:name="android.software.leanback" android:required="false" />
+              <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+              <!-- Nécessaire depuis Android 11 pour lancer les autres applis (Netflix, VLC, TiviMate…) -->
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.MAIN" />
+                      <category android:name="android.intent.category.LAUNCHER" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.MAIN" />
+                      <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW" />
+                      <data android:mimeType="video/*" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW" />
+                      <data android:scheme="https" />
+                  </intent>
+              </queries>
+
+              <application
+                  android:label="StreamHub"
+                  android:icon="@mipmap/ic_launcher"
+                  android:banner="@drawable/banner"
+                  android:allowBackup="true"
+                  android:hardwareAccelerated="true"
+                  android:usesCleartextTraffic="true"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTask"
+                      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                          <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > $P/java/fr/streamhub/tv/MainActivity.java <<'EOF'
+          package fr.streamhub.tv;
+
+          import android.app.Activity;
+          import android.content.ActivityNotFoundException;
+          import android.content.ContentValues;
+          import android.content.Intent;
+          import android.graphics.Color;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.FrameLayout;
+          import android.widget.Toast;
+
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.OutputStream;
+          import java.nio.charset.StandardCharsets;
+
+          public class MainActivity extends Activity {
+
+              private static final String START_URL = "file:///android_asset/iptv_hub.html";
+              private static final int FILE_REQUEST = 42;
+
+              private WebView web;
+              private FrameLayout root;
+              private View fullView;
+              private WebChromeClient.CustomViewCallback fullCallback;
+              private ValueCallback<Uri[]> fileCallback;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().setStatusBarColor(Color.parseColor("#080a0f"));
+                  getWindow().setNavigationBarColor(Color.parseColor("#080a0f"));
+
+                  root = new FrameLayout(this);
+                  root.setBackgroundColor(Color.parseColor("#080a0f"));
+                  web = new WebView(this);
+                  web.setBackgroundColor(Color.parseColor("#080a0f"));
+                  root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+                  setContentView(root);
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setDatabaseEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  s.setAllowFileAccess(true);
+                  s.setAllowContentAccess(true);
+                  // Permet à la page locale d'interroger les serveurs Xtream / playlists sans blocage CORS
+                  s.setAllowFileAccessFromFileURLs(true);
+                  s.setAllowUniversalAccessFromFileURLs(true);
+                  // Autorise les flux http:// (beaucoup de serveurs IPTV ne sont pas en https)
+                  s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                  s.setUserAgentString(s.getUserAgentString() + " StreamHubApp/1.0");
+
+                  web.addJavascriptInterface(new Bridge(), "AndroidBridge");
+
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          return handleUrl(request.getUrl().toString());
+                      }
+                  });
+
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onShowCustomView(View view, CustomViewCallback callback) {
+                          if (fullView != null) { callback.onCustomViewHidden(); return; }
+                          fullView = view;
+                          fullCallback = callback;
+                          root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+                          web.setVisibility(View.GONE);
+                          setImmersive(true);
+                      }
+
+                      @Override
+                      public void onHideCustomView() {
+                          exitFullscreen();
+                      }
+
+                      @Override
+                      public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                          if (fileCallback != null) fileCallback.onReceiveValue(null);
+                          fileCallback = callback;
+                          try {
+                              startActivityForResult(params.createIntent(), FILE_REQUEST);
+                          } catch (ActivityNotFoundException e) {
+                              fileCallback = null;
+                              return false;
+                          }
+                          return true;
+                      }
+                  });
+
+                  if (savedInstanceState != null) web.restoreState(savedInstanceState);
+                  else web.loadUrl(START_URL);
+              }
+
+              /* Liens : la page reste dans l'appli, tout le reste (intent://, sites, YouTube…) s'ouvre à l'extérieur */
+              private boolean handleUrl(String url) {
+                  if (url.startsWith("file:") || url.startsWith("about:") || url.startsWith("javascript:")) return false;
+                  try {
+                      if (url.startsWith("intent:")) {
+                          Intent intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+                          String pkg = intent.getPackage();
+                          if (intent.getData() == null && pkg != null) {
+                              Intent launch = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+                              if (launch == null) launch = getPackageManager().getLaunchIntentForPackage(pkg);
+                              if (launch != null) { startActivity(launch); return true; }
+                              openStore(pkg);
+                              return true;
+                          }
+                          intent.setComponent(null);
+                          try {
+                              startActivity(intent);
+                          } catch (ActivityNotFoundException e) {
+                              String fallback = intent.getStringExtra("browser_fallback_url");
+                              if (fallback != null) openExternal(fallback);
+                              else if (pkg != null) openStore(pkg);
+                              else toast("Aucune application ne peut ouvrir ce lien.");
+                          }
+                          return true;
+                      }
+                      openExternal(url);
+                  } catch (Exception e) {
+                      toast("Lien impossible à ouvrir.");
+                  }
+                  return true;
+              }
+
+              private void openExternal(String url) {
+                  try {
+                      startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                  } catch (ActivityNotFoundException e) {
+                      toast("Aucune application ne peut ouvrir ce lien.");
+                  }
+              }
+
+              private void openStore(String pkg) {
+                  toast("Application non installée : ouverture du Play Store.");
+                  try {
+                      startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)));
+                  } catch (ActivityNotFoundException e) {
+                      openExternal("https://play.google.com/store/apps/details?id=" + pkg);
+                  }
+              }
+
+              private void toast(final String msg) {
+                  runOnUiThread(() -> Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show());
+              }
+
+              @SuppressWarnings("deprecation")
+              private void setImmersive(boolean on) {
+                  if (on) {
+                      getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                      getWindow().getDecorView().setSystemUiVisibility(
+                          View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                          | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                  } else {
+                      getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                      getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+                  }
+              }
+
+              private void exitFullscreen() {
+                  if (fullView == null) return;
+                  root.removeView(fullView);
+                  fullView = null;
+                  web.setVisibility(View.VISIBLE);
+                  setImmersive(false);
+                  if (fullCallback != null) fullCallback.onCustomViewHidden();
+                  fullCallback = null;
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  if (requestCode == FILE_REQUEST && fileCallback != null) {
+                      fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+                      fileCallback = null;
+                      return;
+                  }
+                  super.onActivityResult(requestCode, resultCode, data);
+              }
+
+              /* Bouton Retour (téléphone ou télécommande) : ferme le plein écran, puis les fenêtres de l'appli */
+              @Override
+              @SuppressWarnings("deprecation")
+              public void onBackPressed() {
+                  if (fullView != null) { exitFullscreen(); return; }
+                  if (web != null && web.canGoBack()) { web.goBack(); return; }
+                  super.onBackPressed();
+              }
+
+              @Override
+              protected void onSaveInstanceState(Bundle outState) {
+                  super.onSaveInstanceState(outState);
+                  web.saveState(outState);
+              }
+
+              @Override
+              protected void onPause() {
+                  super.onPause();
+                  web.onPause();
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  web.onResume();
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (web != null) web.destroy();
+                  super.onDestroy();
+              }
+
+              /* Pont JavaScript : enregistre les exports (iptv_hub.html, sauvegarde JSON) dans Téléchargements */
+              public class Bridge {
+                  @JavascriptInterface
+                  public void saveFile(String name, String content, String mime) {
+                      try {
+                          byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+                          if (Build.VERSION.SDK_INT >= 29) {
+                              ContentValues v = new ContentValues();
+                              v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                              v.put(MediaStore.Downloads.MIME_TYPE, mime == null ? "text/plain" : mime.split(";")[0]);
+                              v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                              Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                              if (uri == null) throw new Exception("insert");
+                              try (OutputStream os = getContentResolver().openOutputStream(uri)) { os.write(bytes); }
+                              toast("Enregistré dans Téléchargements : " + name);
+                          } else {
+                              File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                              File f = new File(dir, name);
+                              try (FileOutputStream os = new FileOutputStream(f)) { os.write(bytes); }
+                              toast("Enregistré : " + f.getAbsolutePath());
+                          }
+                      } catch (Exception e) {
+                          toast("Impossible d'enregistrer le fichier.");
+                      }
+                  }
+
+                  @JavascriptInterface
+                  public boolean isApp() { return true; }
+              }
+          }
+          EOF
+
+          cat > $P/res/drawable/ic_fg.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:fillColor="#00000000"
+                  android:strokeLineJoin="round"
+                  android:pathData="M36,38 h36 a4,4 0 0 1 4,4 v22 a4,4 0 0 1 -4,4 h-36 a4,4 0 0 1 -4,-4 v-22 a4,4 0 0 1 4,-4 z" />
+              <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+                  android:pathData="M45,75 h18" />
+              <path android:fillColor="#FFFFFF" android:pathData="M49,46 L62,53 L49,60 Z" />
+          </vector>
+          EOF
+
+          cat > $P/res/drawable/ic_bg.xml <<'EOF'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <gradient android:angle="315" android:startColor="#0EA5E9" android:endColor="#6366F1" />
+          </shape>
+          EOF
+
+          cat > $P/res/drawable/banner.xml <<'EOF'
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item>
+                  <shape android:shape="rectangle">
+                      <size android:width="320dp" android:height="180dp" />
+                      <gradient android:angle="0" android:startColor="#0EA5E9" android:endColor="#6366F1" />
+                  </shape>
+              </item>
+              <item android:drawable="@drawable/ic_fg" android:width="150dp" android:height="150dp" android:gravity="center" />
+          </layer-list>
+          EOF
+
+          cat > $P/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_bg" />
+              <foreground android:drawable="@drawable/ic_fg" />
+          </adaptive-icon>
+          EOF
+
+          echo "Projet généré :"; find android -type f | sort
+
+      - name: Clé de signature (créée une seule fois, puis réutilisée)
+        run: |
+          set -e
+          if [ ! -f signing/streamhub.jks ]; then
+            mkdir -p signing
+            keytool -genkeypair -v -keystore signing/streamhub.jks -alias streamhub \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass streamhub -keypass streamhub \
+              -dname "CN=StreamHub, OU=Perso, O=Perso, C=FR"
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add signing/streamhub.jks
+            git commit -m "Clé de signature de l'appli (ne pas supprimer) [skip ci]"
+            git push
+          fi
+
+      - name: Compiler l'APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Préparer le fichier APK
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk StreamHub-v${{ github.run_number }}.apk
+          cp android/app/build/outputs/apk/release/app-release.apk StreamHub.apk
+
+      - name: Garder l'APK dans « Actions »
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreamHub-APK
+          path: StreamHub-v${{ github.run_number }}.apk
+
+      - name: Publier dans « Releases » (téléchargement direct depuis le téléphone)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: StreamHub v${{ github.run_number }}
+          body: |
+            APK de l'appli StreamHub à installer sur Android (téléphone, tablette, Android TV / box).
+            Télécharge le fichier StreamHub.apk ci-dessous puis ouvre-le.
+            Lien permanent vers la dernière version : https://github.com/${{ github.repository }}/releases/latest/download/StreamHub.apk
+          files: |
+            StreamHub-v${{ github.run_number }}.apk
+            StreamHub.apk
+          make_latest: true
