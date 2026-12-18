@@ -185,6 +185,7 @@ jobs:
           import android.content.ActivityNotFoundException;
           import android.content.ContentValues;
           import android.content.Intent;
+          import android.content.pm.ActivityInfo;
           import android.graphics.Color;
           import android.net.Uri;
           import android.os.Build;
@@ -224,6 +225,12 @@ jobs:
                   super.onCreate(savedInstanceState);
                   getWindow().setStatusBarColor(Color.parseColor("#080a0f"));
                   getWindow().setNavigationBarColor(Color.parseColor("#080a0f"));
+                  // Utilise aussi la zone de l'encoche / caméra en plein écran (évite la bande noire latérale)
+                  if (Build.VERSION.SDK_INT >= 28) {
+                      WindowManager.LayoutParams lp = getWindow().getAttributes();
+                      lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                      getWindow().setAttributes(lp);
+                  }
 
                   root = new FrameLayout(this);
                   root.setBackgroundColor(Color.parseColor("#080a0f"));
@@ -348,7 +355,8 @@ jobs:
                       getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                       getWindow().getDecorView().setSystemUiVisibility(
                           View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                          | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                          | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                          | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
                   } else {
                       getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                       getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
@@ -436,6 +444,16 @@ jobs:
 
                   @JavascriptInterface
                   public boolean isApp() { return true; }
+
+                  /* Lecteur / Multiview : masque les barres Android et passe en paysage */
+                  @JavascriptInterface
+                  public void setFullscreen(final boolean on) {
+                      runOnUiThread(() -> {
+                          setFullscreenMode(on);
+                          setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                                     : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                      });
+                  }
               }
           }
           EOF
