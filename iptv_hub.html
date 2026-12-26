@@ -908,6 +908,87 @@
         .mv-err { bottom: auto; top: 10px; }
         .player.ui-hidden .mv-bar { opacity: 0; pointer-events: none; }
         .player.ui-hidden .mv-err { opacity: 0.7; }
+
+        /* ==========================================================================
+           11. MOLETTE (écran d'accueil circulaire) : sources + couronne des catégories
+           ========================================================================== */
+        #wheel-view { --S: min(42vw, calc(100vh - 200px)); --wh-accent: #0A84FF; background: radial-gradient(1000px 800px at 25% 55%, #0b1830 0%, #000 70%); }
+        .wh-head { display: flex; align-items: center; gap: 16px; padding: max(14px, env(safe-area-inset-top)) 24px 0; }
+        .wh-brand { flex: 1; min-width: 0; }
+        .wh-title { font-size: 1.4rem; font-weight: 800; letter-spacing: -0.03em; }
+        .wh-sub { font-size: 0.78rem; color: var(--text-secondary); }
+        .wh-clock { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .wh-body { flex: 1; min-height: 0; display: flex; gap: 28px; padding: 8px 24px 16px; }
+        .wh-left { width: var(--S); flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+        .wh-wheel { position: relative; width: var(--S); height: var(--S); margin-top: 18px; }
+        .wh-ring { position: absolute; inset: 0; pointer-events: none; transition: transform 900ms cubic-bezier(.22,1,.36,1); }
+        .wh-sec { position: absolute; inset: 0; pointer-events: auto; border: none; padding: 0; cursor: pointer; transition: background-color 0.5s ease, filter 0.2s ease; }
+        .wh-sec:hover { filter: brightness(1.5); }
+        .wh-lbl { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; transition: transform 900ms cubic-bezier(.22,1,.36,1); }
+        .wh-lbl > span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; text-align: center; display: block; }
+        .wh-lbl b { display: block; font-size: calc(var(--S) * 0.025); font-weight: 700; }
+        .wh-lbl small { display: block; font-size: calc(var(--S) * 0.019); color: #d1d1d6; }
+        .wh-clbl > span { font-size: calc(var(--S) * 0.021); font-weight: 700; }
+        .wh-halo { position: absolute; inset: -2%; pointer-events: none; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0deg, var(--wh-accent) 40deg, transparent 90deg, transparent 360deg); opacity: 0.6;
+            -webkit-mask: radial-gradient(circle closest-side, transparent 95.5%, #000 96.5%); mask: radial-gradient(circle closest-side, transparent 95.5%, #000 96.5%); animation: whspin 14s linear infinite; }
+        @keyframes whspin { to { transform: rotate(360deg); } }
+        .wh-pointer { position: absolute; left: 50%; top: calc(var(--S) * -0.05); transform: translateX(-50%); width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent; border-top: 16px solid #fff; }
+        .wh-hub { position: absolute; left: 31%; top: 31%; width: 38%; height: 38%; border-radius: 50%; background: #111113; box-shadow: 0 20px 60px rgba(0,0,0,0.8), inset 0 0 0 1px rgba(255,255,255,0.08);
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 5%; box-sizing: border-box; }
+        .wh-hub-icon { width: calc(var(--S) * 0.09); height: calc(var(--S) * 0.09); display: flex; align-items: center; justify-content: center; }
+        .wh-hub-icon svg { width: 100%; height: 100%; }
+        .wh-hub-name { font-size: calc(var(--S) * 0.036); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+        .wh-hub-sub { font-size: calc(var(--S) * 0.021); color: var(--text-secondary); }
+        .wh-ctrls { display: flex; gap: 26px; flex-wrap: wrap; justify-content: center; }
+        .wh-ctrl { display: flex; align-items: center; gap: 10px; font-size: 0.82rem; color: var(--text-secondary); }
+        .wh-arrow { width: 48px; height: 48px; padding: 0; justify-content: center; font-size: 1.4rem; }
+        .wh-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+        .wh-phead { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+        .wh-kicker { font-size: 0.78rem; font-weight: 600; color: #64D2FF; text-transform: uppercase; letter-spacing: 0.08em; }
+        .wh-catname { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.035em; margin: 0; }
+        .wh-hero { position: relative; flex-shrink: 0; height: clamp(180px, 36vh, 360px); border-radius: 22px; overflow: hidden; background: #0b0e16; box-shadow: 0 24px 50px -20px rgba(0,0,0,0.9); }
+        .wh-hero video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; opacity: 0; transition: opacity 0.5s ease; }
+        .wh-hero video.on { opacity: 1; }
+        .wh-hero-logo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--wh-accent) 45%, transparent), #05070b 75%); }
+        .wh-hero-logo img { max-width: 28%; max-height: 38%; object-fit: contain; }
+        .wh-hero-logo svg { width: 22%; height: auto; }
+        .wh-hero-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 20px 16px; background: linear-gradient(0deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.55) 60%, transparent 100%); }
+        .wh-badges { position: absolute; left: 16px; top: 14px; display: flex; gap: 8px; }
+        .wh-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; background: rgba(0,0,0,0.55); font-size: 0.72rem; font-weight: 700; }
+        .wh-live { width: 8px; height: 8px; border-radius: 50%; background: #FF453A; animation: blink 1.6s infinite; }
+        .wh-hname { font-size: 0.85rem; font-weight: 600; color: #d1d1d6; }
+        .wh-hprog { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.03em; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wh-hsyn { font-size: 0.78rem; color: #c7c7cc; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .wh-hrow { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+        .wh-hrow .ch-bar { flex: 1 1 120px; margin: 0; }
+        .wh-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; align-content: start; padding: 4px 4px 20px; }
+        .wh-card { position: relative; padding: 0; border: none; border-radius: 16px; overflow: hidden; background: rgba(28, 28, 30, 0.95); color: #fff; text-align: left; cursor: pointer; font-family: inherit;
+            transition: transform 0.25s cubic-bezier(.2,.9,.3,1.2), box-shadow 0.25s ease; }
+        .wh-card:hover, .wh-card:focus-visible { transform: scale(1.05); outline: none; box-shadow: 0 18px 36px -12px rgba(0,0,0,0.9), 0 0 0 2px #fff; z-index: 2; }
+        .wh-card.on { box-shadow: 0 0 0 3px var(--wh-accent); }
+        .wh-thumb { position: relative; aspect-ratio: 16 / 9; background: linear-gradient(135deg, #2c2c2e, #111); display: flex; align-items: center; justify-content: center; font-weight: 800; color: #8e8e93; font-size: 1.2rem; }
+        .wh-thumb img { max-width: 58%; max-height: 58%; object-fit: contain; }
+        .wh-thumb .st-dot { position: absolute; right: 8px; top: 8px; margin: 0; }
+        .wh-thumb .wh-star { position: absolute; left: 8px; top: 6px; color: #FFD60A; font-size: 1rem; }
+        .wh-ctxt { padding: 8px 10px 10px; }
+        .wh-cname { font-size: 0.88rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wh-cprog { font-size: 0.74rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+        .wh-ctxt .ch-bar { margin: 6px 0 0; }
+        .wh-msg { grid-column: 1 / -1; padding: 40px 16px; text-align: center; color: var(--text-secondary); }
+        .wh-mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+        .wh-mh { font-size: 0.95rem; font-weight: 700; margin: 0 0 8px; }
+        .wh-mrow { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 12px; background: rgba(118,118,128,0.18); margin-bottom: 6px; }
+        .wh-mrow span { flex: 1; font-size: 0.86rem; font-weight: 600; }
+        .wh-mrow.off { opacity: 0.5; }
+        .wh-mrow .btn { padding: 6px 10px; font-size: 0.75rem; }
+        @media (orientation: portrait) {
+            #wheel-view { --S: min(84vw, 44vh); }
+            .wh-body { flex-direction: column; overflow-y: auto; }
+            .wh-left { width: 100%; }
+            .wh-panel { min-height: 75vh; }
+            .wh-mgrid { grid-template-columns: 1fr; }
+        }
+        @media (prefers-reduced-motion: reduce) { .wh-ring, .wh-lbl, .wh-card { transition: none; } .wh-halo, .wh-live { animation: none; } }
     </style>
 </head>
 <body>
@@ -951,6 +1032,11 @@
             <button type="button" class="btn btn-primary" onclick="openTileModal(null, 'app')">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 <span>Ajouter</span>
+            </button>
+
+            <button type="button" class="btn btn-primary" onclick="openWheel()" aria-label="Molette des sources">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v5M21 12h-5M12 21v-5M3 12h5"/></svg>
+                <span>Molette</span>
             </button>
 
             <button type="button" class="btn btn-purple" onclick="openMultiview()" aria-label="Multiview : plusieurs chaînes à la fois">
@@ -1212,6 +1298,10 @@
                     <input type="checkbox" id="opt-autotest" onchange="setAutoTestOption(this.checked)" style="width:18px;height:18px;accent-color:#10b981;">
                     <span><strong>Tester les flux à l'ouverture</strong><br><small style="color:#94a3b8;font-weight:500;">Vérifie les playlists et ton abonnement Xtream à chaque lancement (résultats gardés 24 h)</small></span>
                 </label>
+                <label class="btn" style="cursor:pointer;">
+                    <input type="checkbox" id="opt-wheel" onchange="setWheelStart(this.checked)" style="width:18px;height:18px;accent-color:#0A84FF;">
+                    <span><strong>Ouvrir la molette au démarrage</strong><br><small style="color:#94a3b8;font-weight:500;">Sinon, l'écran des tuiles s'affiche en premier</small></span>
+                </label>
                 <button type="button" class="btn" onclick="clearTestCache()">🧹 <span><strong>Effacer les résultats de test des flux</strong></span></button>
                 <button type="button" class="btn btn-danger" onclick="askReset()">↺ <span><strong>Réinitialiser la liste d'origine</strong></span></button>
             </div>
@@ -1326,6 +1416,62 @@
             </div>
             <label class="check-row" style="margin-top:8px;font-size:0.78rem;"><input type="checkbox" id="mv-ok" onchange="mvRenderPicker()"> Seulement ceux qui marchent</label>
             <div class="mv-picker-list" id="mv-picker-list"></div>
+        </div>
+    </div>
+
+    <!-- ======================================================================
+         MOLETTE : ACCUEIL CIRCULAIRE (SOURCES + CATÉGORIES + APERÇUS)
+         ====================================================================== -->
+    <div id="wheel-view" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Molette des sources">
+        <div class="wh-head">
+            <button type="button" class="btn btn-sm" onclick="closeLayer('wheel-view')">← Tuiles</button>
+            <div class="wh-brand"><div class="wh-title">StreamHub</div><div class="wh-sub">Molette : la source · couronne : la catégorie</div></div>
+            <span id="wh-clock" class="wh-clock"></span>
+        </div>
+        <div class="wh-body">
+            <div class="wh-left">
+                <div class="wh-wheel" id="wh-wheel">
+                    <div class="wh-halo" aria-hidden="true"></div>
+                    <div class="wh-ring" id="wh-cat-ring"></div>
+                    <div class="wh-ring" id="wh-src-ring"></div>
+                    <div class="wh-pointer" aria-hidden="true"></div>
+                    <div class="wh-hub">
+                        <div id="wh-hub-icon" class="wh-hub-icon"></div>
+                        <div id="wh-hub-name" class="wh-hub-name"></div>
+                        <div id="wh-hub-sub" class="wh-hub-sub"></div>
+                        <button type="button" class="btn btn-sm" style="margin-top:4px;background:#fff;color:#000;" onclick="openWheelManage()">Gérer</button>
+                    </div>
+                </div>
+                <div class="wh-ctrls">
+                    <div class="wh-ctrl"><button type="button" class="btn wh-arrow" aria-label="Source précédente" onclick="whMove(-1)">‹</button><span>Source</span><button type="button" class="btn wh-arrow" aria-label="Source suivante" onclick="whMove(1)">›</button></div>
+                    <div class="wh-ctrl"><button type="button" class="btn wh-arrow" aria-label="Catégorie précédente" onclick="whCatMove(-1)">‹</button><span>Catégorie</span><button type="button" class="btn wh-arrow" aria-label="Catégorie suivante" onclick="whCatMove(1)">›</button></div>
+                </div>
+            </div>
+            <div class="wh-panel" id="wh-panel">
+                <div class="wh-phead">
+                    <div style="min-width:0;"><div class="wh-kicker" id="wh-kicker"></div><h2 id="wh-catname" class="wh-catname"></h2></div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;"><span id="wh-xtabs" style="display:flex;gap:8px;flex-wrap:wrap;"></span><button type="button" class="btn btn-sm" onclick="openWheelManage()">Gérer les catégories</button></div>
+                </div>
+                <div class="wh-hero" id="wh-hero">
+                    <div class="wh-hero-logo" id="wh-hero-logo"></div>
+                    <video id="wh-video" muted playsinline preload="auto"></video>
+                    <div class="wh-hero-info" id="wh-hero-info"></div>
+                </div>
+                <div class="wh-grid" id="wh-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="wh-manage" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wh-manage-title">
+        <div class="modal-card" style="max-width:860px;">
+            <div class="modal-header">
+                <h2 id="wh-manage-title" class="modal-title">Gérer la molette</h2>
+                <button type="button" class="btn btn-sm btn-primary" onclick="closeLayer('wh-manage')">Terminé</button>
+            </div>
+            <div class="wh-mgrid">
+                <div><h3 class="wh-mh">Quartiers de la molette</h3><div id="wh-m-src"></div></div>
+                <div><h3 class="wh-mh" id="wh-m-cat-title">Catégories</h3><div id="wh-m-cat"></div><p class="form-hint">« Tout » et « Favoris » restent toujours affichés. Les chaînes sont classées d'après le programme en cours, sinon d'après leur nom.</p></div>
+            </div>
         </div>
     </div>
 
@@ -1734,6 +1880,8 @@
                 try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* */ }
                 PL.list.forEach(it => { if (it.url) markDot(it.url, statusOf(it)); });
             }
+            if (id === 'wheel-view') whStopHero();
+            if ((id === 'player' || id === 'multiview' || id === 'wh-manage' || id === 'explorer') && layerStack[layerStack.length - 1] === 'wheel-view') setTimeout(whRender, 50);
             if (id === 'explorer') { stopStreamTest(); EX.prov = null; }
             if (id === 'multiview') {
                 document.querySelectorAll('#mv-grid video').forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* */ } });
@@ -1761,6 +1909,7 @@
             const sel = 'a[href], button:not([disabled]), input:not([type=hidden]), select, textarea, video, [tabindex="0"]';
             return Array.from((root || document).querySelectorAll(sel)).filter(el => {
                 if (el.closest('.hidden')) return false;
+                if (el.classList.contains('wh-sec')) return false;
                 if (root === document.body && el.closest('.overlay, .modal-backdrop')) return false;
                 const r = el.getBoundingClientRect();
                 return r.width > 0 && r.height > 0;
@@ -2815,7 +2964,7 @@
         }
 
         function autoShouldWait() {
-            return autoState.paused || layerStack.indexOf('player') !== -1 || layerStack.indexOf('multiview') !== -1 || !!testRun || document.hidden;
+            return autoState.paused || layerStack.indexOf('player') !== -1 || layerStack.indexOf('wheel-view') !== -1 || layerStack.indexOf('multiview') !== -1 || !!testRun || document.hidden;
         }
 
         const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -3041,6 +3190,7 @@
                 if (it) box.outerHTML = epgBoxHtml(it);
             });
             if (EX.tab === 'guide') scheduleGuideRender();
+            if (layerStack.indexOf('wheel-view') !== -1) scheduleWheelRender();
             const cur = currentPlayerItem && currentPlayerItem();
             if (cur && epgKey(cur) === k && layerStack.indexOf('player') !== -1) showPlayerEpg(cur);
         }
@@ -3284,7 +3434,7 @@
                 if (!prov) return;
             }
             stopStreamTest();
-            Object.assign(EX, { prov: prov, tab: (prov.type === 'xtream' && tab) || 'live', cats: [], items: [], cat: 'all', q: query || '', shown: 150, view: 'list', series: null, episodes: [], onlyOk: false });
+            Object.assign(EX, { prov: prov, tab: (prov.type === 'xtream' && tab) || 'live', cats: [], items: [], cat: (tab === 'guide' && prov.type === 'xtream') ? 'fr' : 'all', q: query || '', shown: 150, view: 'list', series: null, episodes: [], onlyOk: false });
             $('ex-search').value = EX.q;
             $('ex-only-ok').checked = false;
             $('ex-progress').textContent = '';
@@ -4263,6 +4413,389 @@
         }
 
         /* ------------------------------------------------------------------
+           15 quinquies. MOLETTE : ACCUEIL CIRCULAIRE
+           Quartiers = abonnements Xtream, flux gratuits réunis, applis officielles.
+           Couronne = Tout, Favoris, puis les rubriques (Films, Séries, Docs, Sport…).
+           ------------------------------------------------------------------ */
+        const WH_CFG_KEY = 'streamhub_wheel_cfg_v1';
+        const WH_START_KEY = 'streamhub_wheel_start_v1';
+        const WH_APPS = ['mycanal', 'molotov', 'plutotv', 'francetv', 'arte', 'tf1plus', 'm6plus'];
+        const WH = { pos: 0, catPos: {}, data: {}, loading: {}, heroKey: null, shown: 48, list: [], src: null, sigS: '', sigC: '', cfg: { order: [], hidden: {}, cats: {} } };
+        try { Object.assign(WH.cfg, JSON.parse(safeStorageGet(WH_CFG_KEY) || '{}')); } catch (e) { /* défaut */ }
+        function whSaveCfg() { safeStorageSet(WH_CFG_KEY, JSON.stringify(WH.cfg)); }
+        function whMod(a, n) { return ((a % n) + n) % n; }
+        function withNames(names, fn) { const o = EX.catNames; EX.catNames = names; try { return fn(); } finally { EX.catNames = o; } }
+        function isLight(hex) {
+            const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return false;
+            const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 165;
+        }
+
+        function whAllSources() {
+            const out = [];
+            providers.filter(p => p.type === 'xtream' && p.xtream && p.xtream.username).forEach(p => out.push({ key: 'x:' + p.id, name: p.name, type: 'xtream', prov: p, kind: 'Abonnement Xtream', color: itemAccent(p) }));
+            if (providers.some(p => p.type === 'm3u')) out.push({ key: 'free', name: 'Flux gratuits', type: 'free', kind: 'Playlists gratuites', color: '#1F7A36' });
+            WH_APPS.forEach(id => { const p = getProvider(id); if (p) out.push({ key: 'a:' + id, name: p.name, type: 'app', prov: p, kind: 'Appli officielle', color: itemAccent(p) }); });
+            out.forEach(s => { if (isLight(s.color)) s.color = '#48484A'; });
+            const ord = WH.cfg.order || [];
+            out.sort((a, b) => { const ia = ord.indexOf(a.key), ib = ord.indexOf(b.key); return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib); });
+            return out;
+        }
+        function whSources() { const all = whAllSources(); const v = all.filter(s => !WH.cfg.hidden[s.key]); return v.length ? v : all.slice(0, 1); }
+        function whProvKey(src) { return src.type === 'xtream' ? src.prov.id : '__allfree'; }
+        function whCountLabel(s) { if (s.type === 'app') return 'Appli'; const d = WH.data[s.key]; return d ? d.items.length + ' chaînes' : '…'; }
+
+        async function whLoad(src) {
+            if (src.type === 'app' || WH.data[src.key] || WH.loading[src.key]) return;
+            WH.loading[src.key] = true;
+            try {
+                let items = [], names = null;
+                if (src.type === 'xtream') {
+                    const d = await loadXtItems(src.prov, 'live');
+                    names = d.catNames; items = d.items;
+                    const fr = withNames(names, () => items.filter(isFrenchChannel));
+                    if (fr.length) items = fr;
+                } else {
+                    const ps = providers.filter(p => p.type === 'm3u');
+                    const res = await Promise.all(ps.map(p => loadM3UProvider(p).then(it => { ensureXmltvFor(p, it); return it; }).catch(() => [])));
+                    const seen = new Set();
+                    res.forEach(l => l.forEach(it => { if (it.kind === 'stream' && statusOf(it) !== 'ko' && !seen.has(it.url)) { seen.add(it.url); items.push(it); } }));
+                }
+                const q = { FHD: 0, HD: 1, UHD: 2, '4K': 2, '': 3, SD: 4 };
+                const rank = it => { const s = statusOf(it); const qq = q[qualityOf(it.name)]; return (s === 'ok' ? 0 : s === 'warn' ? 1 : s === 'ko' ? 9 : 2) * 10 + (qq === undefined ? 3 : qq); };
+                const best = new Map();
+                items.forEach(it => { const k = cleanName(it.name).toLowerCase(); const b = best.get(k); if (!b || rank(it) < rank(b)) best.set(k, it); });
+                WH.data[src.key] = { items: Array.from(best.values()), names: names };
+            } catch (e) {
+                WH.data[src.key] = { items: [], names: null, error: src.type === 'xtream' ? xtErrorText(src.prov.xtream, e) : 'Playlists injoignables.' };
+            }
+            WH.loading[src.key] = false;
+            if (layerStack.indexOf('wheel-view') !== -1) whRender();
+        }
+
+        function whAllCats(src) {
+            const d = WH.data[src.key];
+            if (!d) return [];
+            const present = new Set();
+            withNames(d.names, () => d.items.forEach(it => { it._g = genreOf(it); present.add(it._g); }));
+            const cc = WH.cfg.cats[src.key] || {};
+            const o = cc.order || [];
+            return GENRES.filter(g => present.has(g.k)).map(g => ({ id: g.k, name: g.k === 'none' ? 'Autres' : g.label, hidden: !!(cc.hidden || {})[g.k] }))
+                .sort((a, b) => { const ia = o.indexOf(a.id), ib = o.indexOf(b.id); return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib); });
+        }
+        function whCats(src) {
+            if (src.type === 'app') return [{ id: '*', name: 'Tout' }];
+            return [{ id: '*', name: 'Tout' }, { id: 'fav', name: 'Favoris' }].concat(whAllCats(src).filter(c => !c.hidden));
+        }
+        function whItems(src, cat) {
+            const d = WH.data[src.key];
+            if (!d) return [];
+            const favs = chFavs[whProvKey(src)] || [];
+            return d.items.filter(it => cat.id === '*' || (cat.id === 'fav' ? favs.indexOf(it.key) !== -1 : it._g === cat.id));
+        }
+
+        function whClip(a, span, ro, ri, g) {
+            const pts = [], steps = 12;
+            const P = (r, deg) => { const t = deg * Math.PI / 180; return (50 + r * Math.sin(t)).toFixed(2) + '% ' + (50 - r * Math.cos(t)).toFixed(2) + '%'; };
+            for (let k = 0; k <= steps; k++) pts.push(P(ro, a - span / 2 + g + (span - 2 * g) * k / steps));
+            for (let k = steps; k >= 0; k--) pts.push(P(ri, a - span / 2 + g + (span - 2 * g) * k / steps));
+            return 'polygon(' + pts.join(', ') + ')';
+        }
+
+        let whTimer = null;
+        function scheduleWheelRender() {
+            if (whTimer) return;
+            whTimer = setTimeout(() => { whTimer = null; if (layerStack.indexOf('wheel-view') !== -1) whRender(); }, 700);
+        }
+
+        function whCur() { const S = whSources(); return S.length ? S[whMod(WH.pos, S.length)] : null; }
+
+        function whRender() {
+            const S = whSources();
+            if (!S.length) { $('wh-grid').innerHTML = '<div class="wh-msg">Aucune source : ajoute un abonnement Xtream ou une playlist depuis les tuiles.</div>'; return; }
+            const n = S.length, step = 360 / n, si = whMod(WH.pos, n), src = S[si], rot = -WH.pos * step;
+            WH.src = src;
+            whLoad(src);
+            const cats = whCats(src), k = cats.length, cp = WH.catPos[src.key] || 0, ci = whMod(cp, k), cat = cats[ci], cstep = 360 / k, crot = -cp * cstep;
+            const size = $('wh-wheel').clientWidth || 600;
+            const R1 = size * 206 / 680, R2 = size * 315 / 680;
+            $('wheel-view').style.setProperty('--wh-accent', src.color);
+
+            // Couronne des sources (reconstruite seulement si la liste change)
+            const ringS = $('wh-src-ring');
+            const sigS = S.map(s => s.key).join('|') + '@' + Math.round(size);
+            if (sigS !== WH.sigS) {
+                WH.sigS = sigS;
+                ringS.innerHTML = S.map((s, i) => '<button type="button" class="wh-sec" tabindex="-1" data-src="' + i + '" aria-label="Source ' + escapeHtml(s.name) + '" style="clip-path:' + whClip(i * step, step, 41.2, 19.4, 0.9) + '"></button>' +
+                    '<div class="wh-lbl" data-l="' + i + '"><span><b>' + escapeHtml(s.name) + '</b><small></small></span></div>').join('');
+            }
+            ringS.style.transform = 'rotate(' + rot + 'deg)';
+            ringS.querySelectorAll('.wh-sec').forEach(b => { const i = +b.dataset.src; b.style.backgroundColor = i === si ? S[i].color : '#1c1c1e'; });
+            ringS.querySelectorAll('.wh-lbl').forEach(l => {
+                const i = +l.dataset.l, a = i * step;
+                l.style.transform = 'rotate(' + a + 'deg) translateY(-' + R1 + 'px) rotate(' + (-(a + rot)) + 'deg)';
+                l.querySelector('small').textContent = whCountLabel(S[i]);
+            });
+
+            // Couronne des catégories
+            const ringC = $('wh-cat-ring');
+            const sigC = src.key + ':' + cats.map(c => c.id).join('|') + '@' + Math.round(size);
+            if (sigC !== WH.sigC) {
+                WH.sigC = sigC;
+                ringC.innerHTML = cats.map((c, i) => '<button type="button" class="wh-sec" tabindex="-1" data-cat="' + i + '" aria-label="Catégorie ' + escapeHtml(c.name) + '" style="clip-path:' + whClip(i * cstep, cstep, 50, 42.6, k > 1 ? 0.6 : 0) + '"></button>' +
+                    '<div class="wh-lbl wh-clbl" data-l="' + i + '"><span>' + escapeHtml(c.name) + '</span></div>').join('');
+                if (!WH.animC) { ringC.style.transition = 'none'; requestAnimationFrame(() => { ringC.style.transition = ''; }); }
+            }
+            ringC.style.transform = 'rotate(' + crot + 'deg)';
+            ringC.querySelectorAll('.wh-sec').forEach(b => { b.style.backgroundColor = +b.dataset.cat === ci ? '#f2f2f7' : '#141416'; });
+            ringC.querySelectorAll('.wh-lbl').forEach(l => {
+                const i = +l.dataset.l, a = i * cstep, abs = whMod(a + crot, 360);
+                l.style.transform = 'rotate(' + a + 'deg) translateY(-' + R2 + 'px) rotate(' + (abs > 90 && abs < 270 ? 180 : 0) + 'deg)';
+                l.style.color = i === ci ? '#000' : '#c7c7cc';
+            });
+            WH.animC = false;
+
+            // Centre
+            const list = whItems(src, cat);
+            WH.list = list;
+            $('wh-hub-icon').innerHTML = src.prov ? itemVisual(src.prov, 52) : makeIconSvg({ text: '', emoji: '🌍', c1: '#1F7A36', c2: '#052e16', shape: 'round' }, 52);
+            $('wh-hub-name').textContent = src.name;
+            $('wh-hub-sub').textContent = src.type === 'app' ? src.kind : (cat.name + ' · ' + (WH.data[src.key] ? list.length + ' chaînes' : 'chargement…'));
+            $('wh-kicker').textContent = src.name + ' · ' + src.kind;
+            $('wh-catname').textContent = src.type === 'app' ? src.name : cat.name;
+            $('wh-xtabs').innerHTML = src.type === 'xtream'
+                ? '<button type="button" class="btn btn-sm" onclick="whOpenTab(\'replay\')">⏪ Replay</button><button type="button" class="btn btn-sm" onclick="whOpenTab(\'vod\')">🎬 Films</button><button type="button" class="btn btn-sm" onclick="whOpenTab(\'series\')">📺 Séries</button><button type="button" class="btn btn-sm" onclick="whOpenTab(\'guide\')">📋 Guide</button>'
+                : src.type === 'free' ? '<button type="button" class="btn btn-sm" onclick="whOpenTab(\'search\')">🔍 Toutes les playlists</button>' : '';
+
+            // Aperçu + grille
+            if (src.type === 'app') { whRenderApp(src); return; }
+            if (!list.some(it => it.key === WH.heroKey)) WH.heroKey = list.length ? list[0].key : null;
+            whRenderHero();
+            whRenderGrid(src, cat, list);
+        }
+
+        function whRenderApp(src) {
+            whStopHero();
+            const p = src.prov;
+            $('wh-hero-logo').innerHTML = itemVisual(p, 120);
+            $('wh-hero-info').innerHTML = '<div class="wh-hname">' + escapeHtml(src.kind) + '</div><div class="wh-hprog">' + escapeHtml(p.name) + '</div>' +
+                '<div class="wh-hsyn">' + escapeHtml(p.subtitle || '') + ' — le direct et le replay se regardent dans l\'appli officielle, avec ton compte.</div>' +
+                '<div class="wh-hrow"><button type="button" class="btn btn-primary" onclick="whLaunchApp()">Ouvrir ' + escapeHtml(p.name) + '</button></div>';
+            $('wh-grid').innerHTML = '<div class="wh-msg">Les chaînes de ' + escapeHtml(p.name) + ' sont protégées : elles s\'affichent dans son appli.</div>';
+        }
+
+        function whLaunchApp() {
+            const p = WH.src && WH.src.prov;
+            if (!p) return;
+            const href = resolveTileHref(p);
+            if (launchMode === 'https' && p.localOnly) { openLocalAppModal(p); return; }
+            if (href.indexOf('intent://') === 0 || isAndroidApp()) { window.location.href = href; return; }
+            window.open(href, '_blank', 'noopener');
+        }
+
+        function whHero() { return WH.list.find(it => it.key === WH.heroKey) || null; }
+
+        function whRenderHero() {
+            const it = whHero();
+            const src = WH.src;
+            if (!it) {
+                whStopHero();
+                $('wh-hero-logo').innerHTML = '';
+                $('wh-hero-info').innerHTML = '<div class="wh-hprog">' + (WH.loading[src.key] || !WH.data[src.key] ? 'Chargement…' : 'Aucune chaîne') + '</div>';
+                return;
+            }
+            $('wh-hero-logo').innerHTML = it.logo ? '<img src="' + escapeHtml(it.logo) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()">' : '';
+            const nw = epgNow(it), p = nw && nw.cur;
+            const pi = p ? progInfo(p) : null;
+            const fav = (chFavs[whProvKey(src)] || []).indexOf(it.key) !== -1;
+            $('wh-hero-info').innerHTML =
+                '<div class="wh-badges"><span class="wh-badge"><span class="wh-live"></span>EN DIRECT</span><span class="wh-badge" style="font-weight:600;color:#d1d1d6;">Aperçu sans le son</span></div>' +
+                '<div class="wh-hname">' + escapeHtml(cleanName(it.name)) + (pi ? ' · ' + pi.range : '') + '</div>' +
+                '<div class="wh-hprog">' + escapeHtml(p ? p.title : cleanName(it.name)) + '</div>' +
+                (p && p.desc ? '<div class="wh-hsyn">' + escapeHtml(p.desc) + '</div>' : '') +
+                '<div class="wh-hrow">' + (pi ? '<div class="ch-bar"><i style="width:' + pi.pct + '%"></i></div><span style="font-size:.75rem;color:#d1d1d6;">reste ' + pi.left + ' min</span>' : '<span style="flex:1"></span>') +
+                '<button type="button" class="btn btn-sm" onclick="whToggleFav()">' + (fav ? '★ Favori' : '☆ Ajouter aux favoris') + '</button>' +
+                '<button type="button" class="btn btn-sm btn-purple" onclick="whToMultiview()">➕ Multiview</button>' +
+                '<button type="button" class="btn btn-sm btn-primary" onclick="whWatch()">▶ Regarder</button></div>';
+            whPlayHero();
+        }
+
+        function whStopHero() {
+            const v = $('wh-video');
+            v.classList.remove('on');
+            if (v.dataset.src) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* */ } v.dataset.src = ''; }
+        }
+
+        function whPlayHero() {
+            const it = whHero();
+            const v = $('wh-video');
+            const busy = layerStack.indexOf('player') !== -1 || layerStack.indexOf('multiview') !== -1 || layerStack[layerStack.length - 1] !== 'wheel-view';
+            if (!it || busy || isMixedBlocked(it.url) || it.kind !== 'stream') { whStopHero(); return; }
+            if (v.dataset.src === it.url) return;
+            v.classList.remove('on');
+            v.dataset.src = it.url;
+            v.src = it.url;
+            const pr = v.play(); if (pr && pr.catch) pr.catch(() => { /* lecture refusée : logo affiché */ });
+        }
+
+        function whRenderGrid(src, cat, list) {
+            const grid = $('wh-grid');
+            const d = WH.data[src.key];
+            if (!d) { grid.innerHTML = '<div class="wh-msg">Chargement des chaînes…</div>'; return; }
+            if (d.error) { grid.innerHTML = '<div class="wh-msg">' + escapeHtml(d.error) + '</div>'; return; }
+            if (!list.length) {
+                grid.innerHTML = '<div class="wh-msg">' + (cat.id === 'fav' ? 'Aucun favori ici : choisis une chaîne dans « Tout » puis « Ajouter aux favoris ».' : 'Aucune chaîne dans cette catégorie.') + '</div>';
+                return;
+            }
+            const favs = chFavs[whProvKey(src)] || [];
+            const shown = list.slice(0, WH.shown);
+            if (src.type === 'xtream') shown.slice(0, 24).forEach(enqueueEpg);
+            const ae = document.activeElement;
+            const focusI = ae && ae.classList && ae.classList.contains('wh-card') ? ae.dataset.i : null;
+            const scroll = grid.scrollTop;
+            grid.innerHTML = shown.map((it, i) => {
+                const nw = epgNow(it), p = nw && nw.cur, pi = p ? progInfo(p) : null, s = statusOf(it);
+                return '<button type="button" class="wh-card' + (it.key === WH.heroKey ? ' on' : '') + '" data-i="' + i + '">' +
+                    '<div class="wh-thumb">' + (it.logo ? '<img src="' + escapeHtml(it.logo) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : escapeHtml(initials(cleanName(it.name)))) +
+                    '<span class="st-dot' + (s ? ' st-' + s : '') + '"></span>' + (favs.indexOf(it.key) !== -1 ? '<span class="wh-star" aria-label="Favori">★</span>' : '') + '</div>' +
+                    '<div class="wh-ctxt"><div class="wh-cname">' + escapeHtml(cleanName(it.name)) + '</div><div class="wh-cprog">' + escapeHtml(p ? p.title + ' · reste ' + pi.left + ' min' : (it.group || '')) + '</div>' +
+                    (pi ? '<div class="ch-bar"><i style="width:' + pi.pct + '%"></i></div>' : '') + '</div></button>';
+            }).join('') + (list.length > WH.shown ? '<button type="button" class="btn wh-msg" style="padding:14px;justify-content:center;" data-more="1">Afficher plus (' + (list.length - WH.shown) + ')</button>' : '');
+            grid.scrollTop = scroll;
+            if (focusI !== null) { const el = grid.querySelector('[data-i="' + focusI + '"]'); if (el) el.focus({ preventScroll: true }); }
+        }
+
+        function whFlash() {
+            const el = $('wh-panel');
+            if (!el.animate || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+            try { el.animate([{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch (e) { /* */ }
+        }
+
+        function whMove(d) { WH.pos += d; WH.heroKey = null; WH.shown = 48; whRender(); whFlash(); }
+        function whCatMove(d) { const s = whCur(); if (!s) return; WH.catPos[s.key] = (WH.catPos[s.key] || 0) + d; WH.animC = true; WH.heroKey = null; WH.shown = 48; whRender(); whFlash(); }
+        function whShortest(i, pos, n) { let d = whMod(i - whMod(pos, n), n); if (d > n / 2) d -= n; return d; }
+
+        function whToggleFav() {
+            const it = whHero(); if (!it || !WH.src) return;
+            const k = whProvKey(WH.src);
+            const f = chFavs[k] || (chFavs[k] = []);
+            const i = f.indexOf(it.key);
+            if (i === -1) f.push(it.key); else f.splice(i, 1);
+            safeStorageSet(CHFAV_KEY, JSON.stringify(chFavs));
+            showToast(i === -1 ? '★ ' + cleanName(it.name) + ' ajouté aux favoris.' : cleanName(it.name) + ' retiré des favoris.');
+            WH.sigC = ''; whRender();
+        }
+
+        function whSetExProv() {
+            const s = WH.src;
+            EX.prov = s.type === 'xtream' ? s.prov : { id: '__allfree', type: 'allfree', name: 'Flux gratuits' };
+        }
+
+        function whWatch() {
+            const it = whHero(); if (!it) return;
+            whStopHero();
+            whSetExProv();
+            openPlayer(WH.list, WH.list.indexOf(it));
+        }
+
+        function whToMultiview() {
+            const it = whHero(); if (!it) return;
+            whStopHero();
+            let i = MV.slots.slice(0, Math.max(MV.layout, 2)).findIndex(x => !x);
+            if (i === -1) { i = MV.slots.findIndex(x => !x); if (i === -1) i = 3; }
+            if (i >= MV.layout) MV.layout = i < 2 ? 2 : 4;
+            MV.slots[i] = { name: cleanName(it.name), url: it.url, logo: it.logo || '', prov: WH.src.type === 'xtream' ? WH.src.prov.id : '' };
+            MV.audio = i;
+            saveMV();
+            showToast(cleanName(it.name) + ' ajouté au Multiview.');
+            openMultiview();
+            warnXtreamConnections();
+        }
+
+        /* Replay, Films, Séries et Guide : ouvrent l'explorateur de l'abonnement sur le bon onglet */
+        function whOpenTab(tab) {
+            const s = WH.src; if (!s) return;
+            whStopHero();
+            if (tab === 'search') { openExplorer('__allfree', ''); return; }
+            openExplorer(s.prov.id, '', tab);
+        }
+
+        function openWheel() {
+            openLayer('wheel-view');
+            WH.sigS = ''; WH.sigC = '';
+            requestAnimationFrame(whRender);
+        }
+
+        function setWheelStart(on) { safeStorageSet(WH_START_KEY, on ? 'on' : 'off'); showToast(on ? 'La molette s\'ouvrira au démarrage.' : 'Les tuiles s\'afficheront au démarrage.'); }
+
+        function openWheelManage() { renderWheelManage(); openLayer('wh-manage'); }
+
+        function renderWheelManage() {
+            const all = whAllSources(), visN = all.filter(s => !WH.cfg.hidden[s.key]).length;
+            $('wh-m-src').innerHTML = all.map((s, i) => '<div class="wh-mrow' + (WH.cfg.hidden[s.key] ? ' off' : '') + '"><span style="display:flex;align-items:center;gap:8px;"><i style="width:12px;height:12px;border-radius:4px;background:' + s.color + ';display:inline-block;"></i>' + escapeHtml(s.name) + '</span>' +
+                '<button type="button" class="btn" data-ms="up" data-i="' + i + '" aria-label="Monter">▲</button><button type="button" class="btn" data-ms="down" data-i="' + i + '" aria-label="Descendre">▼</button>' +
+                '<button type="button" class="btn" data-ms="tog" data-i="' + i + '"' + (!WH.cfg.hidden[s.key] && visN <= 3 ? ' disabled' : '') + '>' + (WH.cfg.hidden[s.key] ? 'Afficher' : 'Masquer') + '</button></div>').join('');
+            const src = WH.src;
+            $('wh-m-cat-title').textContent = 'Catégories · ' + (src ? src.name : '');
+            const cats = src ? whAllCats(src) : [];
+            $('wh-m-cat').innerHTML = !src || src.type === 'app' ? '<p class="form-hint">Pas de catégories pour une appli officielle.</p>' : !cats.length ? '<p class="form-hint">Les catégories apparaissent une fois les chaînes chargées.</p>' :
+                cats.map((c, i) => '<div class="wh-mrow' + (c.hidden ? ' off' : '') + '"><span>' + escapeHtml(c.name) + '</span>' +
+                    '<button type="button" class="btn" data-mc="up" data-i="' + i + '" aria-label="Monter">▲</button><button type="button" class="btn" data-mc="down" data-i="' + i + '" aria-label="Descendre">▼</button>' +
+                    '<button type="button" class="btn" data-mc="tog" data-i="' + i + '">' + (c.hidden ? 'Afficher' : 'Masquer') + '</button></div>').join('');
+        }
+
+        function setupWheelEvents() {
+            $('wh-wheel').addEventListener('click', e => {
+                const b = e.target.closest('.wh-sec');
+                if (!b) return;
+                if (b.dataset.src !== undefined) { const n = whSources().length; const d = whShortest(+b.dataset.src, WH.pos, n); if (d) whMove(d); }
+                else if (b.dataset.cat !== undefined) { const s = whCur(); const k = whCats(s).length; const d = whShortest(+b.dataset.cat, WH.catPos[s.key] || 0, k); if (d) whCatMove(d); }
+            });
+            $('wh-grid').addEventListener('click', e => {
+                if (e.target.closest('[data-more]')) { WH.shown += 96; whRender(); return; }
+                const c = e.target.closest('.wh-card');
+                if (!c) return;
+                const it = WH.list[+c.dataset.i];
+                if (!it) return;
+                if (it.key === WH.heroKey) { whWatch(); return; }
+                WH.heroKey = it.key;
+                $('wh-grid').querySelectorAll('.wh-card').forEach(x => x.classList.toggle('on', x === c));
+                whRenderHero();
+            });
+            const v = $('wh-video');
+            v.addEventListener('playing', () => { v.classList.add('on'); const it = whHero(); if (it) { testCache[it.url] = { s: 'ok', t: Date.now() }; saveTestCacheSoon(); } });
+            v.addEventListener('error', () => { v.classList.remove('on'); });
+            $('wh-manage').addEventListener('click', e => {
+                const b = e.target.closest('[data-ms],[data-mc]');
+                if (!b) return;
+                const i = +b.dataset.i;
+                if (b.dataset.ms) {
+                    const all = whAllSources(), keys = all.map(s => s.key);
+                    if (b.dataset.ms === 'tog') { WH.cfg.hidden[keys[i]] = !WH.cfg.hidden[keys[i]]; WH.pos = 0; }
+                    else { const j = i + (b.dataset.ms === 'up' ? -1 : 1); if (j >= 0 && j < keys.length) { const t = keys[i]; keys[i] = keys[j]; keys[j] = t; WH.cfg.order = keys; } }
+                } else {
+                    const src = WH.src, cats = whAllCats(src), ids = cats.map(c => c.id);
+                    const cc = WH.cfg.cats[src.key] || (WH.cfg.cats[src.key] = { order: [], hidden: {} });
+                    cc.hidden = cc.hidden || {};
+                    if (b.dataset.mc === 'tog') cc.hidden[ids[i]] = !cc.hidden[ids[i]];
+                    else { const j = i + (b.dataset.mc === 'up' ? -1 : 1); if (j >= 0 && j < ids.length) { const t = ids[i]; ids[i] = ids[j]; ids[j] = t; cc.order = ids; } }
+                    WH.catPos[src.key] = 0;
+                }
+                whSaveCfg();
+                WH.sigS = ''; WH.sigC = '';
+                renderWheelManage();
+                whRender();
+                const again = $('wh-manage').querySelector('[data-' + (b.dataset.ms ? 'ms' : 'mc') + '="' + (b.dataset.ms || b.dataset.mc) + '"][data-i="' + i + '"]');
+                if (again) again.focus();
+            });
+            window.addEventListener('resize', () => { if (layerStack.indexOf('wheel-view') !== -1) { WH.sigS = ''; WH.sigC = ''; scheduleWheelRender(); } });
+            document.addEventListener('keydown', e => {
+                if (layerStack[layerStack.length - 1] !== 'wheel-view') return;
+                const m = { ChannelUp: 1, ChannelDown: -1, PageUp: -1, PageDown: 1, MediaTrackNext: 1, MediaTrackPrevious: -1 }[e.key];
+                if (m) { e.preventDefault(); whMove(m); }
+            });
+        }
+
+        /* ------------------------------------------------------------------
            16. EXPORT HTML AUTONOME, SAUVEGARDE & RESTAURATION
            ------------------------------------------------------------------ */
         function startExport() {
@@ -4287,11 +4820,11 @@
                 const clone = document.documentElement.cloneNode(true);
                 const bodyClone = clone.querySelector('body');
                 bodyClone.className = '';
-                ['autotest-wrap', 'edit-banner-wrap', 'multiview', 'mv-picker', 'tile-modal', 'local-app-modal', 'tools-modal', 'confirm-modal', 'explorer', 'player', 'sandbox-banner-wrap'].forEach(elId => {
+                ['autotest-wrap', 'edit-banner-wrap', 'wheel-view', 'wh-manage', 'multiview', 'mv-picker', 'tile-modal', 'local-app-modal', 'tools-modal', 'confirm-modal', 'explorer', 'player', 'sandbox-banner-wrap'].forEach(elId => {
                     const el = clone.querySelector('#' + elId);
                     if (el) el.classList.add('hidden');
                 });
-                ['toast-stack', 'home', 'ex-main', 'ex-cats', 'category-tabs', 'mv-grid', 'mv-picker-list'].forEach(elId => { const el = clone.querySelector('#' + elId); if (el) el.innerHTML = ''; });
+                ['toast-stack', 'home', 'ex-main', 'ex-cats', 'category-tabs', 'mv-grid', 'mv-picker-list', 'wh-src-ring', 'wh-cat-ring', 'wh-grid', 'wh-hero-info', 'wh-hero-logo'].forEach(elId => { const el = clone.querySelector('#' + elId); if (el) el.innerHTML = ''; });
                 const v = clone.querySelector('#pl-video');
                 if (v) v.removeAttribute('src');
 
@@ -4350,6 +4883,7 @@
             const update = () => {
                 const now = new Date();
                 $('clock-display').textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+                $('wh-clock').textContent = $('clock-display').textContent;
             };
             update();
             setInterval(update, 15000);
@@ -4384,6 +4918,9 @@
             setupKeyboardNav();
             $('opt-autotest').checked = autoTestEnabled();
             if (autoTestEnabled()) setTimeout(runAutoTest, 800);
+            setupWheelEvents();
+            $('opt-wheel').checked = safeStorageGet(WH_START_KEY) !== 'off';
+            if (safeStorageGet(WH_START_KEY) !== 'off') setTimeout(openWheel, 150);
                     }
 
         loadProviders();
