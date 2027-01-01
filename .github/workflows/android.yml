@@ -490,12 +490,13 @@ jobs:
                   @JavascriptInterface
                   public String prendreDemande() { return prendre(); }
 
-                  /* Confie un flux à une autre appli. Faux si elle ne sait pas l'ouvrir. */
+                  /* Confie un flux à une autre appli. Faux si elle ne sait pas l'ouvrir. Seulement des types vidéo :
+                     avec un type « playlist », Televizo ouvrirait son accueil ou ajouterait le flux comme liste. */
                   @JavascriptInterface
                   public boolean ouvrirFlux(String url, String pkg, String titre) {
-                      for (String type : new String[] { "video/*", "application/x-mpegURL", "application/vnd.apple.mpegurl", null }) {
+                      for (String type : new String[] { "video/*", "video/mp2t" }) {
                           Intent i = new Intent(Intent.ACTION_VIEW);
-                          if (type == null) i.setData(Uri.parse(url)); else i.setDataAndType(Uri.parse(url), type);
+                          i.setDataAndType(Uri.parse(url), type);
                           i.setPackage(pkg);
                           i.putExtra("title", titre);
                           i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
