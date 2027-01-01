@@ -174,6 +174,22 @@ jobs:
                           <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
                       </intent-filter>
                   </activity>
+
+                  <!-- Relais du Guide TV : streamhub://ouvrir?app=televizo ouvre l'appli demandée -->
+                  <activity
+                      android:name=".Relais"
+                      android:exported="true"
+                      android:excludeFromRecents="true"
+                      android:noHistory="true"
+                      android:taskAffinity=""
+                      android:theme="@android:style/Theme.NoDisplay">
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:scheme="streamhub" android:host="ouvrir" />
+                      </intent-filter>
+                  </activity>
               </application>
           </manifest>
           EOF
@@ -454,6 +470,42 @@ jobs:
                                                      : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
                       });
                   }
+              }
+          }
+          EOF
+
+          cat > $P/java/fr/streamhub/tv/Relais.java <<'EOF'
+          package fr.streamhub.tv;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.widget.Toast;
+
+          /* Ouvre une appli TV à la demande du Guide TV. Seules les applis ci-dessous sont acceptées. */
+          public class Relais extends Activity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  Uri lien = getIntent().getData();
+                  String appli = lien == null ? null : lien.getQueryParameter("app");
+                  String pkg = null;
+                  if ("streamhub".equals(appli)) pkg = getPackageName();
+                  else if ("televizo".equals(appli)) pkg = "com.ottplay.ottplay";
+                  else if ("molotov".equals(appli)) pkg = "tv.molotov.app";
+                  else if ("canal".equals(appli)) pkg = "com.canal.android.canal";
+                  if (pkg != null) {
+                      Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+                      if (i == null) i = getPackageManager().getLaunchIntentForPackage(pkg);
+                      if (i != null) {
+                          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          startActivity(i);
+                      } else {
+                          Toast.makeText(this, "Application non installée : " + appli, Toast.LENGTH_LONG).show();
+                      }
+                  }
+                  finish();
               }
           }
           EOF
