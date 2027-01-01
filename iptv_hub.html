@@ -3719,6 +3719,10 @@
         function openPlayer(list, idx) {
             PL.list = list.filter(it => it.kind !== 'page' && it.type !== 'series');
             const target = list[idx];
+            if (guideChoix && target && target.kind === 'stream') {   // chaîne choisie à la main pour le Guide TV
+                const g = guideChoix; guideChoix = null;
+                if (Date.now() - g.t < 300000) { guideRetenir(g.id, target, true); if (g.appli === 'televizo') { guideLancer(target, g.appli); return; } }
+            }
             PL.idx = Math.max(0, PL.list.indexOf(target));
             openLayer('player');
             enterVideoFullscreen();
@@ -3806,6 +3810,98 @@
             PL.idx = i;
             playCurrent();
         }
+
+        /* ------------------------------------------------------------------
+           CHAÎNE DEMANDÉE PAR LE GUIDE TV (streamhub://ouvrir?app=…&chaine=…)
+           ------------------------------------------------------------------ */
+        const GUIDE_KEY = 'streamhub_guide_chaines';
+        let guideChoix = null;      // chaîne à associer au prochain flux choisi à la main
+        let guideTour = 0;
+
+        function guideNom(n) {
+            return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+                .replace(/^[^a-z0-9]*(?:fr|fra|france|be|bel|belgique|belgium|ch|sui|suisse|swiss)\s*[|:\-\u2013\u2014\])\u2022\u2503]+\s*/, '')
+                .replace(/^\s*fr\s+/, '')
+                .replace(/\((?:\d{3,4}p|s|fr)\)/g, ' ')
+                .replace(/\+/g, ' plus ')
+                .replace(/\b(?:uhd|fhd|hd|sd|4k|8k|hevc|h ?26[45]|x26[45]|1080[pi]?|720p?|[56]0 ?fps|raw|hdr|vip|hq|lq|backup|secours|fr)\b/g, ' ')
+                .replace(/[^a-z0-9]+/g, '');
+        }
+        function guideCarte() { try { return JSON.parse(safeStorageGet(GUIDE_KEY)) || {}; } catch (e) { return {}; } }
+        function guideRetenir(id, it, main) {
+            if (!id || !it) return;
+            const c = guideCarte();
+            c[id] = { t: Date.now(), main: !!main, it: { key: it.key, type: it.type, prov: it.prov, name: it.name, logo: it.logo, group: it.group, url: it.url, urlAlt: it.urlAlt, sid: it.sid, kind: it.kind, tags: [], tvgId: it.tvgId } };
+            safeStorageSet(GUIDE_KEY, JSON.stringify(c));
+        }
+        function guideConnu(id, appli) {
+            const m = guideCarte()[id];
+            if (!m || !m.it || (statusOf(m.it) === 'ko' && appli !== 'televizo') || (!m.main && Date.now() - m.t > 7 * 864e5)) return null;
+            if (m.it.prov) {   // abonnement retiré ou modifié depuis : on recherche de nouveau
+                const p = getProvider(m.it.prov);
+                if (!p || !p.xtream || m.it.url.indexOf(xtStreamUrl(p.xtream, 'live', '', '').replace(/\.m3u8$/, '')) !== 0) return null;
+            }
+            return m.it;
+        }
+        function guideMeilleur(items, noms, suffixe, appli) {
+            const q = { FHD: 0, HD: 1, UHD: 2, '4K': 2, '': 3, SD: 4 }, st = { ok: 0, warn: 1, ko: 9 };
+            const pays = suffixe === 'be' ? /^\W*(be|bel|belg\w*)\b/i : suffixe === 'ch' ? /^\W*(ch|sui\w*|swiss)\b/i : /^\W*(fr|fra|france)\b/i;
+            const autre = /^\W*(be|bel|belg\w*|ch|sui\w*|swiss|fr|fra|france)\s*[|:\-\u2013\])]/i;
+            let best = null, score = 1e9;
+            items.forEach(it => {
+                if (it.kind !== 'stream') return;
+                const k = noms.indexOf(guideNom(it.name));
+                if (k === -1) return;
+                const s = appli === 'televizo' ? '' : statusOf(it), qq = q[qualityOf(it.name)];   // Televizo lit des flux que cette page ne sait pas lire
+                const v = (st[s] === undefined ? 2 : st[s]) * 100 + k * 20 + (pays.test(it.name) ? 0 : autre.test(it.name) ? 15 : 5) + (qq === undefined ? 3 : qq);
+                if (v < score) { score = v; best = it; }
+            });
+            return best;
+        }
+        async function guideTrouver(noms, suffixe, appli) {
+            let secours = null;
+            for (const p of providers.filter(p => p.type === 'xtream' && p.xtream && p.xtream.username)) {
+                try { const b = guideMeilleur((await loadXtItems(p, 'live')).items, noms, suffixe, appli); if (b && (appli === 'televizo' || statusOf(b) !== 'ko')) return b; secours = secours || b; } catch (e) { /* source suivante */ }
+            }
+            const listes = await Promise.all(providers.filter(p => p.type === 'm3u').map(p => loadM3UProvider(p).catch(() => [])));
+            const libre = guideMeilleur([].concat.apply([], listes), noms, suffixe, appli);
+            return libre && statusOf(libre) !== 'ko' ? libre : secours || libre;
+        }
+        function guideLancer(it, appli) {
+            EX.prov = (it.prov && getProvider(it.prov)) || { id: '__allfree', type: 'allfree', name: 'Flux gratuits' };
+            if (appli === 'televizo') {
+                let ok = false;
+                try { $('pl-video').pause(); } catch (e) { /* */ }
+                try { ok = window.AndroidBridge.ouvrirFlux(it.urlAlt || it.url, 'com.ottplay.ottplay', cleanName(it.name)); } catch (e) { /* */ }
+                if (ok) return;
+                showToast('Televizo n\'accepte pas cette chaîne : lecture dans StreamHub.');
+            }
+            try { whStopHeroAndMinis(); } catch (e) { /* molette fermée */ }
+            openPlayer([it], 0);
+        }
+        async function guideOuvrir(d) {
+            const tour = ++guideTour, brut = String(d.noms || '').split('|').filter(Boolean), nom = brut[0] || '';
+            const noms = brut.map(guideNom).filter(Boolean), id = d.id || nom;
+            guideChoix = null;
+            let it = d.choisir ? null : guideConnu(id, d.appli);
+            if (!it && !d.choisir) {
+                showToast('Recherche de ' + nom + ' dans tes listes…');
+                it = await guideTrouver(noms, (id.match(/\.(be|ch)$/) || [])[1] || 'fr', d.appli);
+                if (tour !== guideTour) return;   // une autre chaîne a été demandée entre-temps
+                if (it) guideRetenir(id, it, false);
+            }
+            if (it) { guideLancer(it, d.appli); return; }
+            guideChoix = { id: id, appli: d.appli, t: Date.now() };
+            ['player', 'wheel-view', 'explorer'].forEach(l => { if (layerStack.indexOf(l) !== -1) closeLayer(l); });
+            const x = providers.find(p => p.type === 'xtream' && p.xtream && p.xtream.username);
+            openExplorer(x ? x.id : '__allfree', nom, x ? 'live' : undefined);
+            showToast((d.choisir ? 'Choisis ' : 'Chaîne introuvable. Choisis ') + nom + ' : StreamHub s\'en souviendra.');
+        }
+        window.guideDemande = function () {
+            let d = '';
+            try { d = window.AndroidBridge.prendreDemande(); } catch (e) { return; }
+            if (d) guideOuvrir(JSON.parse(d)).catch(() => showToast('La chaîne demandée n\'a pas pu être ouverte.'));
+        };
 
         function openInApp(pkg) {
             const it = currentPlayerItem();
@@ -4990,6 +5086,7 @@
             setupWheelEvents();
             $('opt-wheel').checked = safeStorageGet(WH_START_KEY) !== 'off';
             if (safeStorageGet(WH_START_KEY) !== 'off') setTimeout(openWheel, 150);
+            setTimeout(window.guideDemande, 400);   // chaîne demandée par le Guide TV au lancement
                     }
 
         loadProviders();
