@@ -309,7 +309,33 @@ jobs:
                   });
 
                   if (savedInstanceState != null) web.restoreState(savedInstanceState);
-                  else web.loadUrl(START_URL);
+                  else { noterDemande(getIntent()); web.loadUrl(START_URL); }
+              }
+
+              /* Chaîne demandée par le Guide TV : gardée jusqu'à ce que la page vienne la chercher */
+              private String demande = "";
+
+              private synchronized void noterDemande(Intent i) {
+                  if (i == null || i.getStringExtra("guide_chaine") == null) return;
+                  try {
+                      org.json.JSONObject o = new org.json.JSONObject();
+                      o.put("noms", i.getStringExtra("guide_chaine"));
+                      o.put("id", i.getStringExtra("guide_id"));
+                      o.put("appli", i.getStringExtra("guide_appli"));
+                      o.put("choisir", i.getBooleanExtra("guide_choisir", false));
+                      demande = o.toString();
+                  } catch (org.json.JSONException e) { demande = ""; }
+                  i.removeExtra("guide_chaine");
+              }
+
+              private synchronized String prendre() { String d = demande; demande = ""; return d; }
+
+              @Override
+              protected void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  setIntent(intent);
+                  noterDemande(intent);
+                  web.evaluateJavascript("window.guideDemande && window.guideDemande()", null);
               }
 
               /* Liens : la page reste dans l'appli, tout le reste (intent://, sites, YouTube…) s'ouvre à l'extérieur */
@@ -461,6 +487,24 @@ jobs:
                   @JavascriptInterface
                   public boolean isApp() { return true; }
 
+                  @JavascriptInterface
+                  public String prendreDemande() { return prendre(); }
+
+                  /* Confie un flux à une autre appli. Faux si elle ne sait pas l'ouvrir. */
+                  @JavascriptInterface
+                  public boolean ouvrirFlux(String url, String pkg, String titre) {
+                      for (String type : new String[] { "video/*", "application/x-mpegURL", "application/vnd.apple.mpegurl", null }) {
+                          Intent i = new Intent(Intent.ACTION_VIEW);
+                          if (type == null) i.setData(Uri.parse(url)); else i.setDataAndType(Uri.parse(url), type);
+                          i.setPackage(pkg);
+                          i.putExtra("title", titre);
+                          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          try { startActivity(i); return true; }
+                          catch (ActivityNotFoundException | SecurityException e) { /* essai suivant */ }
+                      }
+                      return false;
+                  }
+
                   /* Lecteur / Multiview : masque les barres Android et passe en paysage */
                   @JavascriptInterface
                   public void setFullscreen(final boolean on) {
@@ -495,7 +539,17 @@ jobs:
                   else if ("televizo".equals(appli)) pkg = "com.ottplay.ottplay";
                   else if ("molotov".equals(appli)) pkg = "tv.molotov.app";
                   else if ("canal".equals(appli)) pkg = "com.canal.android.canal";
-                  if (pkg != null) {
+                  String chaine = lien == null ? null : lien.getQueryParameter("chaine");
+                  if (chaine != null && chaine.length() > 0 && ("streamhub".equals(appli) || "televizo".equals(appli))) {
+                      // Chaîne précise : StreamHub la cherche dans les listes de l'utilisateur
+                      Intent c = new Intent(this, MainActivity.class);
+                      c.putExtra("guide_chaine", chaine);
+                      c.putExtra("guide_id", lien.getQueryParameter("id"));
+                      c.putExtra("guide_appli", appli);
+                      c.putExtra("guide_choisir", "1".equals(lien.getQueryParameter("choisir")));
+                      c.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      startActivity(c);
+                  } else if (pkg != null) {
                       Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
                       if (i == null) i = getPackageManager().getLaunchIntentForPackage(pkg);
                       if (i != null) {
