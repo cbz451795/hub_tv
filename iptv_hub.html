@@ -895,6 +895,7 @@
         .player .pl-error { z-index: 4; }
         .player.ui-hidden .pl-head, .player.ui-hidden .pl-bar { opacity: 0; transform: translateY(-14px); pointer-events: none; }
         .player.ui-hidden { cursor: none; }
+        #pl-video:focus, #pl-video:focus-visible { outline: none; }
         .mv-grid { position: absolute; inset: 0; padding: 0; gap: 2px; }
         .mv-grid.l3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
         .mv-grid.l3 > .mv-slot:first-child { grid-row: 1 / span 2; }
@@ -1372,6 +1373,7 @@
             <span class="st-dot" id="pl-status"></span>
         </div>
         <div class="pl-bar">
+            <button type="button" class="btn btn-sm" id="pl-pause" onclick="togglePause()">⏸ Pause</button>
             <button type="button" class="btn btn-sm" onclick="playerStep(-1)">⏮ Précédent</button>
             <button type="button" class="btn btn-sm" onclick="playerStep(1)">Suivant ⏭</button>
             <button type="button" class="btn btn-sm btn-amber" id="pl-fav" onclick="togglePlayerFav()">☆ Favori</button>
@@ -1384,7 +1386,7 @@
             <button type="button" class="btn btn-sm fit-btn" onclick="cycleFit()">⤢ Adapter</button>
         </div>
         <div class="pl-stage">
-            <video id="pl-video" controls autoplay playsinline preload="auto"></video>
+            <video id="pl-video" tabindex="0" autoplay playsinline preload="auto"></video>
             <div class="pl-error hidden" id="pl-error"></div>
         </div>
     </div>
@@ -3764,6 +3766,8 @@
 
         function setupPlayerEvents() {
             const v = $('pl-video');
+            v.addEventListener('pause', () => { $('pl-pause').textContent = '▶ Lecture'; });
+            v.addEventListener('play', () => { $('pl-pause').textContent = '⏸ Pause'; });
             v.addEventListener('error', () => {
                 const it = currentPlayerItem();
                 if (!it || !v.getAttribute('src')) return;
@@ -4460,14 +4464,24 @@
             return top === 'player' || top === 'multiview' ? $(top) : null;
         }
 
+        /* Les commandes d'origine de la vidéo (gros bouton au milieu) restent affichées tant que la vidéo a le
+           focus : à la télécommande, on ne les met jamais ; au doigt, seulement pendant que la barre est visible. */
+        function videoControls(on) { $('pl-video').controls = !!on && (navigator.maxTouchPoints || 0) > 0 && matchMedia('(any-pointer: coarse)').matches; }
+
+        function togglePause() {
+            const v = $('pl-video');
+            if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause();
+        }
+
         function wakeUi() {
             const el = videoLayerOpen();
             if (!el) return;
+            videoControls(true);
             el.classList.remove('ui-hidden');
             clearTimeout(uiTimer);
             uiTimer = setTimeout(() => {
                 const cur = videoLayerOpen();
-                if (cur && !cur.querySelector('.pl-error:not(.hidden)')) cur.classList.add('ui-hidden');
+                if (cur && !cur.querySelector('.pl-error:not(.hidden)')) { cur.classList.add('ui-hidden'); videoControls(false); }
             }, 4000);
         }
 
@@ -4504,6 +4518,11 @@
                 const el = videoLayerOpen();
                 if (!el) return;
                 const back = ['Escape', 'GoBack', 'BrowserBack', 'Backspace'].indexOf(e.key) !== -1;
+                if (el.id === 'player' && (e.key === 'MediaPlayPause' || (e.key === 'Enter' && !el.classList.contains('ui-hidden') && document.activeElement === $('pl-video') && !$('pl-video').controls))) {
+                    e.preventDefault(); e.stopImmediatePropagation();
+                    togglePause(); wakeUi();
+                    return;
+                }
                 if (el.classList.contains('ui-hidden') && !back) {
                     e.preventDefault(); e.stopImmediatePropagation();
                     wakeUi();
