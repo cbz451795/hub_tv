@@ -1,0 +1,561 @@
+# ============================================================================
+#  Guide TV — fabrication de l'appli pour la télé (panneau par-dessus la chaîne).
+#  Fichier indépendant de StreamHub : il ne modifie ni l'appli StreamHub, ni ses versions.
+# ============================================================================
+name: Construire le Guide TV (télé)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/guide.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Préparer le SDK Android (déjà présent sur GitHub)
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK Android : $SDK"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SM" ] || SM="$(ls -d $SDK/cmdline-tools/*/bin/sdkmanager | head -1)"
+          yes | "$SM" --licenses > /dev/null 2>&1 || true
+          "$SM" "platforms;android-34" "build-tools;34.0.0" "platform-tools" > /dev/null
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+      - name: Installer Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Générer le projet Android
+        run: |
+          set -e
+          P=guide/app/src/main
+          mkdir -p $P/java/fr/guidetv/panneau $P/assets/fonts $P/res/drawable $P/res/mipmap-anydpi-v26 $P/res/values
+          echo "sdk.dir=$ANDROID_HOME" > guide/local.properties
+          cat > guide/settings.gradle <<'FIN_FICHIER'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = 'GuideTV'
+          include ':app'
+          FIN_FICHIER
+          cat > guide/build.gradle <<'FIN_FICHIER'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          FIN_FICHIER
+          cat > guide/app/build.gradle <<'FIN_FICHIER'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'fr.guidetv.panneau'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "fr.guidetv.panneau"
+                  minSdk 26
+                  targetSdk 34
+                  versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
+                  versionName "0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+              }
+
+              signingConfigs {
+                  release {
+                      storeFile file("../../signing/streamhub.jks")
+                      storePassword "streamhub"
+                      keyAlias "streamhub"
+                      keyPassword "streamhub"
+                  }
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      signingConfig signingConfigs.release
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              lint {
+                  checkReleaseBuilds false
+                  abortOnError false
+              }
+          }
+          FIN_FICHIER
+          cat > $P/AndroidManifest.xml <<'FIN_FICHIER'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+              <uses-feature android:name="android.software.leanback" android:required="false" />
+              <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+              <queries>
+                  <package android:name="com.canal.android.canal" />
+                  <package android:name="tv.molotov.app" />
+                  <package android:name="fr.streamhub.tv" />
+              </queries>
+              <application
+                  android:label="Guide TV"
+                  android:icon="@mipmap/ic_launcher"
+                  android:banner="@drawable/banner"
+                  android:allowBackup="true"
+                  android:theme="@style/Transparent">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:launchMode="singleTask"
+                      android:taskAffinity=""
+                      android:excludeFromRecents="true"
+                      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                          <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          FIN_FICHIER
+          cat > $P/res/values/styles.xml <<'FIN_FICHIER'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Transparent" parent="android:Theme.Translucent.NoTitleBar.Fullscreen">
+                  <item name="android:windowBackground">@android:color/transparent</item>
+                  <item name="android:windowIsTranslucent">true</item>
+                  <item name="android:backgroundDimEnabled">false</item>
+                  <item name="android:windowAnimationStyle">@null</item>
+              </style>
+          </resources>
+          FIN_FICHIER
+          cat > $P/res/drawable/ic_fg.xml <<'FIN_FICHIER'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineJoin="round" android:pathData="M28,36h52v34h-52z" />
+              <path android:fillColor="#FFD166" android:pathData="M60,40h16v26h-16z" />
+              <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M44,78h20" />
+          </vector>
+          FIN_FICHIER
+          cat > $P/res/drawable/ic_bg.xml <<'FIN_FICHIER'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#1D2B6B" />
+          </shape>
+          FIN_FICHIER
+          cat > $P/res/drawable/banner.xml <<'FIN_FICHIER'
+          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+              <item>
+                  <shape android:shape="rectangle">
+                      <size android:width="320dp" android:height="180dp" />
+                      <solid android:color="#1D2B6B" />
+                  </shape>
+              </item>
+              <item android:drawable="@drawable/ic_fg" android:width="170dp" android:height="170dp" android:gravity="center" />
+          </layer-list>
+          FIN_FICHIER
+          cat > $P/res/mipmap-anydpi-v26/ic_launcher.xml <<'FIN_FICHIER'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_bg" />
+              <foreground android:drawable="@drawable/ic_fg" />
+          </adaptive-icon>
+          FIN_FICHIER
+          cat > $P/java/fr/guidetv/panneau/MainActivity.java <<'FIN_FICHIER'
+          package fr.guidetv.panneau;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.view.KeyEvent;
+
+          /* Lancée par la touche étoile. Deux façons d'afficher le panneau :
+             - « dessus » : vraie surimpression (autorisation nécessaire), cette fenêtre se ferme aussitôt ;
+             - « fenetre » : cette fenêtre, transparente, reste ouverte et porte le panneau. */
+          public class MainActivity extends Activity {
+              private Panneau panneau;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  if (Panneau.dessus != null) { Panneau.fermerDessus(); fin(); return; }   // second appui : on ferme
+                  String mode = Panneau.mode(this);
+                  if (!mode.equals("fenetre") && Settings.canDrawOverlays(this) && Panneau.ouvrirDessus(getApplicationContext())) { fin(); return; }
+                  panneau = new Panneau(this, "fenetre", this::fin);
+                  setContentView(panneau);
+                  panneau.requestFocus();
+              }
+
+              private void fin() { finish(); overridePendingTransition(0, 0); }
+
+              @Override
+              protected void onNewIntent(Intent i) { super.onNewIntent(i); fin(); }   // étoile pendant que le panneau est ouvert
+
+              @Override
+              public boolean dispatchKeyEvent(KeyEvent e) {
+                  return (panneau != null && panneau.touche(e)) || super.dispatchKeyEvent(e);
+              }
+
+              @Override
+              protected void onStop() { super.onStop(); if (panneau != null && !isFinishing()) fin(); }
+
+              @Override
+              protected void onDestroy() { if (panneau != null) panneau.liberer(); super.onDestroy(); }
+          }
+          FIN_FICHIER
+          cat > $P/java/fr/guidetv/panneau/Panneau.java <<'FIN_FICHIER'
+          package fr.guidetv.panneau;
+
+          import android.content.ActivityNotFoundException;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.IntentFilter;
+          import android.graphics.Color;
+          import android.graphics.PixelFormat;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.provider.Settings;
+          import android.view.KeyEvent;
+          import android.view.WindowManager;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.widget.FrameLayout;
+
+          /* Le panneau lui-même : une page web transparente, pilotée par les touches de la télécommande. */
+          public class Panneau extends FrameLayout {
+              static Panneau dessus;   // panneau affiché en surimpression, s'il y en a un
+              private static BroadcastReceiver accueil;
+
+              private final WebView web;
+              private final String sorte;
+              private final Runnable fermer;
+              private final Handler fil = new Handler(Looper.getMainLooper());
+
+              static String mode(Context c) { return c.getSharedPreferences("guide", 0).getString("mode", "auto"); }
+
+              Panneau(Context c, String sorte, Runnable fermer) {
+                  super(c);
+                  this.sorte = sorte;
+                  this.fermer = fermer;
+                  setFocusableInTouchMode(true);
+                  web = new WebView(c);
+                  web.setBackgroundColor(Color.TRANSPARENT);
+                  web.setFocusable(false);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setUseWideViewPort(true);
+                  s.setLoadWithOverviewMode(true);
+                  s.setTextZoom(100);
+                  web.addJavascriptInterface(new Pont(), "Android");
+                  web.loadUrl("file:///android_asset/index.html");
+                  addView(web, new FrameLayout.LayoutParams(-1, -1));
+              }
+
+              static boolean ouvrirDessus(Context app) {
+                  WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -1,
+                          WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                          WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                          PixelFormat.TRANSLUCENT);
+                  p.setTitle("Guide TV");
+                  Panneau v = new Panneau(app, "dessus", Panneau::fermerDessus);
+                  try {
+                      app.getSystemService(WindowManager.class).addView(v, p);
+                  } catch (RuntimeException e) {   // autorisation retirée entre-temps
+                      v.liberer();
+                      return false;
+                  }
+                  dessus = v;
+                  v.requestFocus();
+                  // La touche Accueil ferme aussi le panneau
+                  accueil = new BroadcastReceiver() {
+                      @Override public void onReceive(Context c, Intent i) { fermerDessus(); }
+                  };
+                  IntentFilter f = new IntentFilter("android.intent.action.CLOSE_SYSTEM_DIALOGS");
+                  if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(accueil, f, Context.RECEIVER_EXPORTED);
+                  else app.registerReceiver(accueil, f);
+                  return true;
+              }
+
+              static void fermerDessus() {
+                  Panneau v = dessus;
+                  if (v == null) return;
+                  dessus = null;
+                  Context app = v.getContext();
+                  try { app.unregisterReceiver(accueil); } catch (RuntimeException e) { /* déjà retiré */ }
+                  try { app.getSystemService(WindowManager.class).removeViewImmediate(v); } catch (RuntimeException e) { /* déjà retiré */ }
+                  v.liberer();
+              }
+
+              void liberer() { removeAllViews(); web.destroy(); }
+
+              @Override
+              public boolean dispatchKeyEvent(KeyEvent e) { return touche(e) || super.dispatchKeyEvent(e); }
+
+              boolean touche(KeyEvent e) {
+                  String t;
+                  switch (e.getKeyCode()) {
+                      case KeyEvent.KEYCODE_DPAD_UP: t = "haut"; break;
+                      case KeyEvent.KEYCODE_DPAD_DOWN: t = "bas"; break;
+                      case KeyEvent.KEYCODE_DPAD_LEFT: t = "gauche"; break;
+                      case KeyEvent.KEYCODE_DPAD_RIGHT: t = "droite"; break;
+                      case KeyEvent.KEYCODE_DPAD_CENTER:
+                      case KeyEvent.KEYCODE_ENTER:
+                      case KeyEvent.KEYCODE_NUMPAD_ENTER: t = "ok"; break;
+                      case KeyEvent.KEYCODE_BACK:
+                      case KeyEvent.KEYCODE_ESCAPE: t = "retour"; break;
+                      default: return false;   // volume, lecture, pause : laissées au système
+                  }
+                  boolean repete = e.getRepeatCount() > 0;
+                  if (e.getAction() == KeyEvent.ACTION_DOWN && !(repete && (t.equals("ok") || t.equals("retour"))))
+                      web.evaluateJavascript("window.touche&&touche('" + t + "')", null);
+                  return true;
+              }
+
+              private class Pont {
+                  @JavascriptInterface public String mode() { return Panneau.mode(getContext()); }
+                  @JavascriptInterface public String enCours() { return sorte; }
+                  @JavascriptInterface public boolean autorise() { return Settings.canDrawOverlays(getContext()); }
+                  @JavascriptInterface public void fermer() { fil.post(fermer); }
+
+                  @JavascriptInterface public void changerMode(String m) {
+                      getContext().getSharedPreferences("guide", 0).edit().putString("mode", m).apply();
+                  }
+
+                  /* Ouvre l'écran Android de l'autorisation. Faux s'il n'existe pas sur cette télé. */
+                  @JavascriptInterface public boolean demander() {
+                      Uri moi = Uri.parse("package:" + getContext().getPackageName());
+                      for (Intent i : new Intent[] { new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, moi), new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION) })
+                          if (lancer(i)) { fil.post(fermer); return true; }
+                      return false;
+                  }
+
+                  /* Ouvre le lien de la chaîne dans l'appli, sinon l'accueil de l'appli. */
+                  @JavascriptInterface public boolean ouvrir(String lien, String paquet) {
+                      boolean ok = lancer(new Intent(Intent.ACTION_VIEW, Uri.parse(lien)).setPackage(paquet));
+                      if (!ok) {
+                          Intent i = getContext().getPackageManager().getLeanbackLaunchIntentForPackage(paquet);
+                          if (i == null) i = getContext().getPackageManager().getLaunchIntentForPackage(paquet);
+                          ok = i != null && lancer(i);
+                      }
+                      if (ok) fil.postDelayed(fermer, 300);
+                      return ok;
+                  }
+
+                  private boolean lancer(Intent i) {
+                      try { getContext().startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }
+                      catch (ActivityNotFoundException | SecurityException e) { return false; }
+                  }
+              }
+          }
+          FIN_FICHIER
+          cat > $P/assets/index.html <<'FIN_FICHIER'
+          <!doctype html>
+          <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=1280">
+          <title>Guide TV</title>
+          <style>
+          @font-face{font-family:Roboto;font-weight:400;src:local("Roboto"),url(fonts/roboto-400.woff2)}@font-face{font-family:Roboto;font-weight:700;src:local("Roboto Bold"),url(fonts/roboto-700.woff2)}
+          @font-face{font-family:Arimo;font-weight:400;src:url(fonts/arimo-400.woff2)}@font-face{font-family:Arimo;font-weight:700;src:url(fonts/arimo-700.woff2)}
+          @font-face{font-family:"Open Sans";font-weight:400;src:url(fonts/open-sans-400.woff2)}@font-face{font-family:"Open Sans";font-weight:700;src:url(fonts/open-sans-700.woff2)}
+          @font-face{font-family:"Noto Sans";font-weight:400;src:url(fonts/noto-sans-400.woff2)}@font-face{font-family:"Noto Sans";font-weight:700;src:url(fonts/noto-sans-700.woff2)}
+          @font-face{font-family:Lato;font-weight:400;src:url(fonts/lato-400.woff2)}@font-face{font-family:Lato;font-weight:700;src:url(fonts/lato-700.woff2)}
+          @font-face{font-family:"Roboto Condensed";font-weight:400;src:url(fonts/roboto-condensed-400.woff2)}@font-face{font-family:"Roboto Condensed";font-weight:700;src:url(fonts/roboto-condensed-700.woff2)}
+          *{box-sizing:border-box}html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+          body{width:1280px;height:720px;position:relative;font-family:Roboto,sans-serif;line-height:1.25;color:#fff}
+          button{font:inherit;color:inherit;border:0;margin:0;outline:0}
+          svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+          .surf{position:absolute;display:flex;flex-direction:column;background:var(--fond);color:var(--txt);font-family:var(--police);font-size:var(--corps)}
+          .pan{right:0;top:0;bottom:0;width:var(--panL);border-radius:32px 0 0 32px;padding:24px 24px 14px;gap:12px}
+          .pan h1{margin:0;font-size:1.4em;flex:1}.haut{display:flex;align-items:center;gap:10px}
+          .rang{display:flex;gap:8px}.rang>*{flex:1}
+          .b{border-radius:14px;font-weight:700;padding:.55em .6em;line-height:1.15;min-height:32px;background:var(--b);color:var(--f)}
+          .puces{display:flex;gap:6px}.puce{border-radius:20px;border:1px solid var(--doux);background:none;padding:.35em .8em;font-size:.95em;font-weight:600}.puce.on{background:var(--txt);color:var(--inv);border-color:var(--txt)}
+          .liste{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:3px;margin:0 -12px}
+          .li{flex:none;display:flex;gap:13px;align-items:center;text-align:left;border-radius:16px;padding:7px 12px;background:none;width:100%}
+          .vig{flex:none;width:76px;height:50px;border-radius:11px;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center}.vig svg{width:26px;height:26px;stroke-width:1.6}
+          .li>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column}.li small{font-size:.9em;color:var(--doux)}.li b{font-size:1.12em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.li i{font-style:normal;font-weight:700;color:var(--etoile)}
+          .li.foc{background:var(--pcB);color:var(--pcF)}.li.foc small,.li.foc i{color:var(--pcF)}
+          .aide{font-size:.9em;color:var(--doux)}
+          .fic{left:50%;top:50%;transform:translate(-50%,-50%);width:var(--ficL);border-radius:32px;padding:26px 30px 32px;gap:16px;max-height:690px}
+          .tete{display:flex;gap:22px;align-items:center}.aff{flex:none;width:118px;height:150px;border-radius:18px;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center}.aff svg{width:58px;height:58px;stroke-width:1.3}
+          .inf{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}.inf h1{margin:0;font-size:1.6em;line-height:1.1}.inf small{font-size:1em;color:var(--doux)}.inf b{color:var(--etoile);font-size:1.15em}
+          .fic p{margin:0;line-height:1.4}.act{display:flex;gap:16px}.act .b{font-size:1.1em;padding:.75em .5em;border-radius:20px;display:flex;align-items:center;justify-content:center;gap:.4em}.act svg{width:1.3em;height:1.3em}
+          .foc:not(.li){box-shadow:0 0 0 3px var(--creux),0 0 0 7px var(--anneau)}
+          .apercu .pan{bottom:204px}.apercu .fic{top:258px;max-height:500px;overflow:hidden}.apercu .foc{box-shadow:none}
+          .reg{position:absolute;left:0;right:0;bottom:0;height:204px;background:#0f1330;color:#fff;padding:16px 28px 18px;display:flex;flex-direction:column;gap:16px;font-size:19px;--creux:#0f1330;--anneau:#fff}
+          .reg .lg{display:flex;gap:12px;align-items:center}.reg .t{height:50px;border-radius:14px;padding:0 20px;font-weight:700;background:#33428f}.reg .t.on{background:#ffd166;color:#141a3f}.reg .t.v{background:none;border:1px solid #8c98d8}
+          .pas{flex:1;display:flex;flex-direction:column;gap:8px;align-items:center}.pas>span{color:#d3d9fb;font-weight:600}.pas>div{display:flex;align-items:center;gap:12px}.pas b{font-size:24px;text-align:center}.rond{width:52px;height:52px;border-radius:26px;background:#33428f;font-size:27px;font-weight:700;padding:0}
+          .pal{flex:2.4;display:flex;flex-direction:column;gap:10px}.pal>span{color:#d3d9fb;font-weight:600}.pal>div{display:flex;gap:16px}.pal button{width:46px;height:46px;border-radius:23px;border:2px solid #8c98d8;padding:0;background:var(--c);font-size:24px;font-weight:700;color:var(--k);line-height:1}
+          .txt{flex:2;font-size:17px;line-height:1.4;color:#d3d9fb}.txt b{color:#fff}
+          #mot{position:absolute;left:50%;top:28px;transform:translateX(-50%);background:#fff;color:#141a3f;border-radius:16px;padding:12px 22px;font-size:19px;font-weight:700;max-width:800px}#mot:empty{display:none}
+          </style></head><body><div id="o"></div><div id="mot" role="status"></div>
+          <script>
+          'use strict';
+          // Essai : programmes fictifs, vraies chaînes. A = l'appli Android (absente quand la page est ouverte dans un navigateur).
+          const A=window.Android||{mode:()=>'auto',enCours:()=>'navigateur',autorise:()=>false,changerMode(){},demander:()=>false,ouvrir:()=>true,fermer(){}};
+          const LOUPE='M10.500 4a6.500 6.500 0 1 0 0 13a6.500 6.500 0 0 0 0-13zM15.500 15.500 21 21',ROND='M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z',BAL=ROND+'M12 8l4 3-1.500 4.500h-5L8 11zM12 3v5M20.500 10 16 11M17.500 19l-3-3.500M6.500 19l3-3.500M3.500 10 8 11',ECL='M13 2 5 13h6l-1 9 8-11h-6z',ETO='M12 3l2.200 5.800L20 11l-5.800 2.200L12 19l-2.200-5.800L4 11l5.800-2.200z',MONT='M2 19 9 7l4 6 2-3 7 9z',TELE='M4 6h16v11H4zM9 21h6',RIRE='M5 4h14v7a7 7 0 0 1-14 0zM9 9h.01M15 9h.01M9 12.500c1.500 2 4.500 2 6 0',NEIGE='M12 2v20M3.500 7l17 10M20.500 7l-17 10',LUNE='M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z',PLAY='M7 4l13 8-13 8z',REG='M4 7h10M18 7h2M4 17h2M10 17h10M16 4.500v5M8 14.500v5',OK='M5 12.500l4.500 4.500L19 7.500';
+          const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+          // nom, id StreamHub, numéro myCANAL, numéro Molotov
+          const CH={c:['Canal+ Cinéma(s)','CanalPlusCinema.fr',198],g:['Canal+ Grand Écran','CanalPlusGrandEcran.fr',900],b:['Canal+ Box Office','CanalPlusBoxOffice.fr',1074],s:['beIN SPORTS 1','beINSPORTS1.fr',381],a:['Arte','Arte.fr',154,34],m:['M6','M6.fr',313,45],t:['TF1','TF1.fr',312,46],f:['France 2','France2.fr',26,19],e:['Eurosport 1','Eurosport1.fr',101],w:['W9','W9.fr',296,51]};
+          const SY="Programme d'exemple : ce texte montre la place que prendra le synopsis dans la fiche, sur deux lignes en général.";
+          const PR=[['c','Un braquage exemplaire','film','Action','soir','21:00 – 22:36','6,2','#3b4fc0',LOUPE],['s','Foot : match exemple','sport','Football','soir','21:00 – 22:55','','#1f7a4b',BAL],['g','Le marchand de rêves','film','Fantastique','soir','21:15 – 23:10','7,0','#7a3fa8',ETO],['b','Course dans la nuit','film','Action','soir','21:20 – 23:38','7,1','#a8283f',ECL],['a','Les glaciers vus du ciel','doc','Nature','soir','21:00 – 22:30','','#1f6f78',MONT],['m','Le phare, épisode 3','serie','Policier','soir','21:10 – 23:00','6,8','#5b3fb5',TELE],['t','La grande soirée','autre','Divertissement','soir','21:10 – 23:20','','#b3541e',RIRE],['f','Une famille en or','film','Comédie','soir','21:10 – 22:50','5,9','#b3541e',RIRE],['e','Biathlon : relais exemple','sport',"Sports d'hiver",'soir','20:45 – 22:15','','#1f6fa8',NEIGE],
+          ['t','Le journal','autre','Information','la','20:00 – 20:40','','#3d4a63',TELE],['a','Îles du bout du monde','doc','Voyage','la','19:45 – 20:45','','#1f6f78',MONT],['c','La dernière piste','film','Aventure','la','19:10 – 20:55','6,5','#3b4fc0',LOUPE],['m','Le phare, épisode 2','serie','Policier','la','19:50 – 20:50','6,8','#5b3fb5',TELE],['e','Ski : slalom exemple','sport',"Sports d'hiver",'la','19:30 – 20:45','','#1f6fa8',NEIGE],['w','Cuisine en direct','autre','Magazine','la','20:00 – 21:00','','#5f6b1f',TELE]].map((p,i)=>({i,c:p[0],t:p[1],th:p[2],g:p[3],m:p[4],h:p[5],n:p[6],k:p[7],d:p[8]}));
+          const APPLIS={canal:'myCANAL',molotov:'Molotov',streamhub:'StreamHub'};
+          const applis=p=>['canal',...(CH[p.c][3]?['molotov']:[]),'streamhub'];
+          const DEPART={tr:20,fi:50,pa:36,taille:0,pol:0,enc:0,fond:0,re:'#c2294a',aj:'#33428f',ac:'#ffd166',aa:'#33428f',oa:'#ffd166',on:'#33428f',pc:'#ffffff'};
+          const TAILLES=[['Très petite',13.5],['Petite',15],['Moyenne',16.5],['Grande',18.5],['Très grande',20.5]];
+          const POLICES=[['Roboto','Roboto,sans-serif'],['Arial','Arial,Arimo,sans-serif'],['Open Sans','"Open Sans",sans-serif'],['Noto Sans','"Noto Sans",sans-serif'],['Lato','Lato,sans-serif'],['Roboto étroite','"Roboto Condensed",sans-serif']];
+          const FONDS=[['Bleu nuit','#0f1330'],['Noir','#000000'],['Anthracite','#23262f'],['Bleu','#16408a'],['Vert sapin','#0c3b30'],['Bordeaux','#4a1024'],['Violet','#351a5e'],['Brun','#3d2514'],['Ocre','#8a5a00'],['Gris clair','#dfe3ee'],['Blanc','#ffffff']];
+          const ENCRES=[['Automatique',''],['Blanc','#ffffff'],['Crème','#fff1d0'],['Jaune','#ffe27a'],['Bleu pâle','#cfe0ff'],['Noir','#0b0d18']];
+          const TEINTES=[['Ocre','#8a5a00'],['Rouge','#c2294a'],['Orange','#e8833a'],['Jaune','#ffd166'],['Vert','#1f8a55'],['Turquoise','#2fb5b0'],['Bleu','#33428f'],['Bleu vif','#2f6fed'],['Violet','#7a4bd0'],['Rose','#e77bb0'],['Gris','#4a5068'],['Noir','#0b0d18'],['Blanc','#ffffff']];
+          const BOUTONS=[['re','Regarder','fiche'],['aj','Ma soirée (ajouter)','fiche'],['ac','Appli choisie','fiche'],['aa','Autres applis','fiche'],['oa','Onglet ouvert','panneau'],['on','Autres onglets','panneau'],['pc','Programme choisi','panneau']];
+          const MODES=[['auto','Automatique'],['fenetre','Fenêtre transparente'],['dessus','Surimpression']];
+          const lire=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},ecrire=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+          let S={...DEPART,...lire('reglages',{})},soiree=new Set(lire('soiree',[])),vue='panneau',onglet='soir',filtre='',prog=null,appli='canal',foc='',sec='affichage',apercu='fiche',bt=0,tm=0;
+          const o=document.getElementById('o'),mot=document.getElementById('mot');
+          const rvb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),lum=h=>{const[r,g,b]=rvb(h).map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b},encre=h=>1.05/(lum(h)+.05)>=(lum(h)+.05)/.06?'#ffffff':'#0b0d18';
+          const dire=t=>{mot.textContent=t;clearTimeout(tm);tm=setTimeout(()=>mot.textContent='',3500)};
+          const coul=k=>`--b:${S[k]};--f:${encre(S[k])}`;
+          function theme(){
+            const F=FONDS[S.fond][1],cl=lum(F)>.4,T=ENCRES[S.enc][1],s=document.body.style,v={fond:`rgba(${rvb(F)},${1-S.tr/100})`,txt:T||(cl?'#0b0d18':'#ffffff'),inv:T?encre(T):cl?'#ffffff':'#141a3f',doux:T||(cl?'#39405f':'#d9def9'),etoile:T||(cl?'#7a4a00':'#ffd166'),creux:F,anneau:cl?'#0b0d18':'#ffffff',police:POLICES[S.pol][1],corps:TAILLES[S.taille][1]+'px',panL:S.pa+'%',ficL:S.fi+'%',pcB:S.pc,pcF:encre(S.pc)};
+            for(const k in v)s.setProperty('--'+k,v[k]);
+          }
+          const liste=()=>PR.filter(p=>onglet==='ma'?soiree.has(p.i):p.m===onglet&&(!filtre||p.th===filtre));
+          function panneau(){
+            const l=liste();
+            return`<div class="surf pan"><div class="haut"><h1>Guide TV</h1><button class="b" data-k="reg" style="${coul('on')}" aria-label="Réglages"><svg viewBox="0 0 24 24" width="22" height="22"><path d="${REG}"/></svg></button></div>
+            <div class="rang">${[['la','Maintenant'],['soir','Ce soir'],['ma','Ma soirée']].map(([k,n])=>`<button class="b" data-k="o:${k}" style="${coul(k===onglet?'oa':'on')}">${n}</button>`).join('')}</div>
+            ${onglet==='ma'?'':`<div class="puces">${[['','Tout'],['film','Films'],['serie','Séries'],['sport','Sport'],['doc','Docs']].map(([k,n])=>`<button class="puce ${k===filtre?'on':''}" data-k="f:${k}">${n}</button>`).join('')}</div>`}
+            <div class="liste">${l.map((p,i)=>`<button class="li" data-k="p:${i}" style="--c:${p.k}"><span class="vig">${svg(p.d)}</span><span><small>${CH[p.c][0]}${soiree.has(p.i)?' · ma soirée':''}</small><b>${p.t}</b><small>${p.h} ${p.n?`<i>★ ${p.n}</i>`:p.th==='sport'?'<i>Direct</i>':''}</small></span></button>`).join('')||'<p style="margin:12px">Rien ici pour le moment.</p>'}</div>
+            <span class="aide">OK : ouvrir la fiche · Retour : fermer</span></div>`;
+          }
+          function fiche(p){
+            return`<div class="surf fic" style="--c:${p.k}"><div class="tete"><div class="aff">${svg(p.d)}</div><div class="inf"><small>${CH[p.c][0]}</small><h1>${p.t}</h1><small>Ce soir, ${p.h}</small><span>${p.n?`<b>★ ${p.n}</b> &nbsp; `:''}${p.g}</span></div></div><p>${SY}</p>
+            <div class="rang">${applis(p).map(a=>`<button class="b" data-k="a:${a}" style="${coul(a===appli?'ac':'aa')}">${APPLIS[a]}</button>`).join('')}</div>
+            <div class="act"><button class="b" data-k="voir" style="flex:1;${coul('re')}">${svg(PLAY)}Regarder</button><button class="b" data-k="soi" style="flex:1.4;${coul('aj')}">${svg(soiree.has(p.i)?OK:LUNE)}${soiree.has(p.i)?'Dans ma soirée':'Ajouter à ma soirée'}</button></div></div>`;
+          }
+          const pas=(k,n,v,l,a='−',b='+')=>`<div class="pas"><span>${n}</span><div><button class="rond" data-k="-:${k}" aria-label="Moins : ${n}">${a}</button><b style="min-width:${l}px">${v}</b><button class="rond" data-k="+:${k}" aria-label="Plus : ${n}">${b}</button></div></div>`;
+          function reglages(){
+            const B=BOUTONS[bt],pal=(l,c,pre)=>`<div class="pal"><span>Couleur : ${(l.find((x,i)=>c(x,i))||[''])[0]}</span><div>${l.map((x,i)=>`<button data-k="${pre}:${i}" aria-label="${x[0]}" style="--c:${x[1]};--k:${encre(x[1])}">${c(x,i)?'✓':''}</button>`).join('')}</div></div>`,z=(a,b)=>pas(a,b,S[a]+' %',76),dr=A.autorise();
+            const C={affichage:()=>z('tr','Transparence')+z('fi','Taille de la fiche')+z('pa','Largeur du panneau'),texte:()=>pas('taille','Taille du texte',TAILLES[S.taille][0],140)+pas('pol','Police',POLICES[S.pol][0],160,'‹','›')+pas('enc','Couleur du texte',ENCRES[S.enc][0],140,'‹','›'),
+              fond:()=>z('tr','Transparence')+pal(FONDS,(x,i)=>i===S.fond,'F'),boutons:()=>pas('bt','Bouton à colorer',B[1],230,'‹','›')+pal(TEINTES,x=>x[1]===S[B[0]],'T'),
+              essai:()=>pas('mode','Affichage',MODES.find(m=>m[0]===A.mode())[1],230,'‹','›')+`<div class="txt">En ce moment : <b>${{dessus:'surimpression',fenetre:'fenêtre transparente'}[A.enCours()]||'navigateur'}</b><br>Autorisation « par-dessus les autres applis » : <b>${dr?'donnée':'pas encore donnée'}</b></div>`+(dr?'':'<button class="t" data-k="aut">Autoriser</button>')};
+            return`<div class="apercu">${apercu==='fiche'?fiche(prog||PR[0]):panneau()}</div><div class="reg"><div class="lg">${[['affichage','Affichage'],['texte','Texte'],['fond','Fond'],['boutons','Boutons'],['essai','Essai']].map(([k,n])=>`<button class="t ${k===sec?'on':''}" data-k="s:${k}">${n}</button>`).join('')}<span style="flex:1"></span><button class="t v" data-k="vu">${apercu==='fiche'?'Voir le panneau':'Voir la fiche'}</button><button class="t v" data-k="raz">Réinitialiser</button></div><div class="lg" style="height:96px;gap:24px">${C[sec]()}</div></div>`;
+          }
+          const zone=()=>vue==='reglages'?o.querySelector('.reg'):o;
+          function dessiner(){
+            theme();const d=o.querySelector('.liste')?.scrollTop||0;
+            o.innerHTML=vue==='panneau'?panneau():vue==='fiche'?fiche(prog):reglages();
+            const l=o.querySelector('.liste');if(l)l.scrollTop=d;
+            const b=[...zone().querySelectorAll('[data-k]')];if(!b.some(x=>x.dataset.k===foc))foc=(b.find(x=>x.dataset.k.startsWith('p:'))||b[0]).dataset.k;
+            viser(foc);
+          }
+          function viser(k){foc=k;for(const x of o.querySelectorAll('.foc'))x.classList.remove('foc');const e=[...zone().querySelectorAll('[data-k]')].find(x=>x.dataset.k===k);if(e){e.classList.add('foc');if(e.classList.contains('li'))e.scrollIntoView({block:'nearest'})}}
+          function bouger(dx,dy){
+            const n=+foc.slice(2);
+            if(foc.startsWith('p:')&&dy){const k='p:'+(n+dy);if(n+dy>=0&&o.querySelector(`[data-k="${k}"]`))return viser(k);if(dy>0)return}
+            const b=[...zone().querySelectorAll('[data-k]')],c=b.find(x=>x.dataset.k===foc);if(!c)return;
+            const r=c.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;let m=null,s=1e9;
+            for(const e of b){if(e===c)continue;const q=e.getBoundingClientRect(),u=q.x+q.width/2-x,v=q.y+q.height/2-y,av=dx?u*dx:v*dy,la=dx?Math.abs(v):Math.max(0,q.x-r.right,r.x-q.right)+Math.abs(u)*.1;
+              if(av<6||(dx&&Math.abs(v)>r.height*.7))continue;if(e.classList.contains('li')&&foc[1]===':'&&foc[0]!=='p'&&q.bottom<y)continue;const t=av+la*3;if(t<s){s=t;m=e}}
+            if(m){let k=m.dataset.k;if(k.startsWith('p:')&&!foc.startsWith('p:'))k=[...o.querySelectorAll('.li')].find(e=>e.getBoundingClientRect().top>=o.querySelector('.liste').getBoundingClientRect().top-2)?.dataset.k||k;viser(k)}
+          }
+          function regarder(p){
+            const c=CH[p.c],L={canal:['com.canal.android.canal','https://www.canalplus.com/live/?channel='+c[2]],molotov:['tv.molotov.app','molotov://deeplink?id=play&source=amazon-livetv&type=action&video_id='+c[3]+'&video_type=channel'],streamhub:['fr.streamhub.tv','streamhub://ouvrir?app=streamhub&id='+encodeURIComponent(c[1])+'&chaine='+encodeURIComponent(c[0])]}[appli];
+            if(!A.ouvrir(L[1],L[0]))dire(APPLIS[appli]+" n'est pas installé sur cette télé.");
+          }
+          const tourne=(v,d,n)=>(v+d+n)%n,borne=(v,a,b)=>Math.max(a,Math.min(b,v));
+          function valider(){
+            const k=foc,i=k.indexOf(':'),a=i<0?k:k.slice(0,i),v=i<0?'':k.slice(i+1);
+            if(a==='reg'){vue='reglages';foc='s:'+sec}
+            else if(a==='o'){onglet=v;filtre=''}
+            else if(a==='f')filtre=v;
+            else if(a==='p'){prog=liste()[+v];appli='canal';retourA=k;vue='fiche';foc='voir'}
+            else if(a==='a')appli=v;
+            else if(a==='voir')return regarder(prog);
+            else if(a==='soi'){soiree.has(prog.i)?soiree.delete(prog.i):soiree.add(prog.i);ecrire('soiree',[...soiree])}
+            else if(a==='s')sec=v;
+            else if(a==='vu')apercu=apercu==='fiche'?'panneau':'fiche';
+            else if(a==='raz')S={...DEPART};
+            else if(a==='F')S.fond=+v;
+            else if(a==='T')S[BOUTONS[bt][0]]=TEINTES[+v][1];
+            else if(a==='aut'){if(!A.demander())dire("Ce réglage est caché sur ta télé : il faudra la commande ADB.")}
+            else if(a==='+'||a==='-'){const d=a==='+'?1:-1;
+              if(v==='tr')S.tr=borne(S.tr+5*d,0,60);if(v==='fi'){S.fi=borne(S.fi+5*d,40,80);apercu='fiche'}if(v==='pa'){S.pa=borne(S.pa+2*d,32,50);apercu='panneau'}
+              if(v==='taille')S.taille=borne(S.taille+d,0,4);if(v==='pol')S.pol=tourne(S.pol,d,POLICES.length);if(v==='enc')S.enc=tourne(S.enc,d,ENCRES.length);
+              if(v==='bt'){bt=tourne(bt,d,BOUTONS.length);apercu=BOUTONS[bt][2]}
+              if(v==='mode'){const m=MODES[tourne(MODES.findIndex(x=>x[0]===A.mode()),d,3)][0];A.changerMode(m);dire('Ferme puis rouvre le guide pour essayer cet affichage.')}}
+            ecrire('reglages',S);dessiner();
+          }
+          let retourA='';
+          function retour(){if(vue==='panneau')return A.fermer();if(vue==='fiche')foc=retourA;else foc='reg';vue='panneau';dessiner()}
+          // Touches : envoyées par l'appli Android, ou par le clavier dans un navigateur.
+          window.touche=k=>({haut:()=>bouger(0,-1),bas:()=>bouger(0,1),gauche:()=>bouger(-1,0),droite:()=>bouger(1,0),ok:valider,retour})[k]?.();
+          window.ouverture=()=>{vue='panneau';foc='p:0';const l=o.querySelector('.liste');if(l)l.scrollTop=0;dessiner()};
+          addEventListener('keydown',e=>{const k={ArrowUp:'haut',ArrowDown:'bas',ArrowLeft:'gauche',ArrowRight:'droite',Enter:'ok',Escape:'retour',Backspace:'retour'}[e.key];if(k){e.preventDefault();touche(k)}});
+          addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b&&zone().contains(b)){viser(b.dataset.k);valider()}});
+          dessiner();
+          </script></body></html>
+          FIN_FICHIER
+
+      - name: Ajouter les polices
+        run: |
+          # Polices libres, prises sur npm. Si l'une manque, la police du système la remplace.
+          F=$PWD/guide/app/src/main/assets/fonts
+          T=$(mktemp -d); cd "$T"
+          for p in roboto arimo open-sans noto-sans lato roboto-condensed; do
+            npm pack --silent "@fontsource/$p@5" > /dev/null && tar xzf fontsource-$p-*.tgz || { echo "::warning::police $p absente"; continue; }
+            for g in 400 700; do cp "package/files/$p-latin-$g-normal.woff2" "$F/$p-$g.woff2" || echo "::warning::police $p $g absente"; done
+            rm -rf package
+          done
+          ls -l "$F"
+
+      - name: Compiler l'APK
+        working-directory: guide
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Préparer le fichier APK
+        run: cp guide/app/build/outputs/apk/release/app-release.apk GuideTV.apk
+
+      - name: Garder l'APK dans « Actions »
+        uses: actions/upload-artifact@v4
+        with:
+          name: GuideTV-APK
+          path: GuideTV.apk
+
+      - name: Publier dans « Releases »
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: guide-tv
+          name: Guide TV (télé)
+          body: |
+            Panneau Guide TV pour le Google TV Streamer, fabrication n° ${{ github.run_number }}.
+            Lien permanent : https://github.com/${{ github.repository }}/releases/download/guide-tv/GuideTV.apk
+          files: GuideTV.apk
+          make_latest: false
