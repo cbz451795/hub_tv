@@ -47,7 +47,7 @@ jobs:
         run: |
           set -e
           P=guide/app/src/main
-          mkdir -p $P/java/fr/guidetv/panneau $P/assets/fonts $P/res/drawable $P/res/mipmap-anydpi-v26 $P/res/values
+          mkdir -p $P/java/fr/guidetv/panneau $P/assets/fonts $P/res/drawable $P/res/mipmap-anydpi-v26 $P/res/values $P/res/xml
           echo "sdk.dir=$ANDROID_HOME" > guide/local.properties
           cat > guide/settings.gradle <<'FIN_FICHIER'
           pluginManagement {
@@ -141,6 +141,18 @@ jobs:
                           <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
                       </intent-filter>
                   </activity>
+                  <service
+                      android:name=".Etoile"
+                      android:exported="true"
+                      android:label="Guide TV (touche étoile)"
+                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                      <intent-filter>
+                          <action android:name="android.accessibilityservice.AccessibilityService" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.accessibilityservice"
+                          android:resource="@xml/etoile" />
+                  </service>
               </application>
           </manifest>
           FIN_FICHIER
@@ -154,6 +166,22 @@ jobs:
                   <item name="android:windowAnimationStyle">@null</item>
               </style>
           </resources>
+          FIN_FICHIER
+          cat > $P/res/values/strings.xml <<'FIN_FICHIER'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="etoile">Ouvre le guide avec la touche étoile, sans couper la chaîne en cours. Écoute les touches de la télécommande, ne lit pas ce qui est affiché.</string>
+          </resources>
+          FIN_FICHIER
+          cat > $P/res/xml/etoile.xml <<'FIN_FICHIER'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagRequestFilterKeyEvents"
+              android:canRequestFilterKeyEvents="true"
+              android:canRetrieveWindowContent="false"
+              android:description="@string/etoile"
+              android:notificationTimeout="0" />
           FIN_FICHIER
           cat > $P/res/drawable/ic_fg.xml <<'FIN_FICHIER'
           <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
@@ -191,6 +219,7 @@ jobs:
           import android.app.Activity;
           import android.content.Intent;
           import android.os.Bundle;
+          import android.os.SystemClock;
           import android.provider.Settings;
           import android.view.KeyEvent;
 
@@ -203,9 +232,14 @@ jobs:
               @Override
               protected void onCreate(Bundle b) {
                   super.onCreate(b);
-                  if (Panneau.dessus != null) { Panneau.fermerDessus(); fin(); return; }   // second appui : on ferme
+                  if (Panneau.dessus != null) {   // second appui : on ferme (sauf si la touche étoile vient juste de l'ouvrir)
+                      if (SystemClock.uptimeMillis() - Panneau.ouvertA > 1500) Panneau.fermerDessus();
+                      fin();
+                      return;
+                  }
+                  if (Etoile.active != null && Panneau.ouvrirDessus(Etoile.active, true)) { fin(); return; }
                   String mode = Panneau.mode(this);
-                  if (!mode.equals("fenetre") && Settings.canDrawOverlays(this) && Panneau.ouvrirDessus(getApplicationContext())) { fin(); return; }
+                  if (!mode.equals("fenetre") && Settings.canDrawOverlays(this) && Panneau.ouvrirDessus(getApplicationContext(), false)) { fin(); return; }
                   panneau = new Panneau(this, "fenetre", this::fin);
                   setContentView(panneau);
                   panneau.requestFocus();
@@ -242,6 +276,7 @@ jobs:
           import android.os.Build;
           import android.os.Handler;
           import android.os.Looper;
+          import android.os.SystemClock;
           import android.provider.Settings;
           import android.view.KeyEvent;
           import android.view.WindowManager;
@@ -312,10 +347,14 @@ jobs:
                   addView(web, new FrameLayout.LayoutParams(-1, -1));
               }
 
-              static boolean ouvrirDessus(Context app) {
+              static long ouvertA;   // heure d'ouverture, pour ignorer un double signal de la même touche
+
+              /* service : posé par la touche étoile. Le panneau ne prend pas le focus, la chaîne ne voit rien. */
+              static boolean ouvrirDessus(Context app, boolean service) {
                   WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -1,
-                          WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                          WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                          service ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY : WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                          (service ? WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : 0)
+                                  | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                           PixelFormat.TRANSLUCENT);
                   p.setTitle("Guide TV");
                   Panneau v = new Panneau(app, "dessus", Panneau::fermerDessus);
@@ -326,7 +365,8 @@ jobs:
                       return false;
                   }
                   dessus = v;
-                  v.requestFocus();
+                  ouvertA = SystemClock.uptimeMillis();
+                  if (!service) v.requestFocus();
                   // La touche Accueil ferme aussi le panneau
                   accueil = new BroadcastReceiver() {
                       @Override public void onReceive(Context c, Intent i) { fermerDessus(); }
@@ -468,6 +508,84 @@ jobs:
                       try { getContext().startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }
                       catch (ActivityNotFoundException | SecurityException e) { return false; }
                   }
+              }
+          }
+          FIN_FICHIER
+          cat > $P/java/fr/guidetv/panneau/Etoile.java <<'FIN_FICHIER'
+          package fr.guidetv.panneau;
+
+          import android.accessibilityservice.AccessibilityService;
+          import android.content.Intent;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.view.KeyEvent;
+          import android.view.accessibility.AccessibilityEvent;
+
+          import java.util.HashSet;
+          import java.util.Set;
+
+          /* Écoute la touche étoile et pose le panneau par-dessus la chaîne SANS lancer d'appli :
+             l'appli en cours (myCANAL…) n'est jamais mise en pause. Ne lit pas le contenu de l'écran. */
+          public class Etoile extends AccessibilityService {
+              static Etoile active;
+              private static final int ETOILE = 313;   // KEYCODE_MACRO_1, touche étoile du Google TV Streamer
+
+              private final Handler fil = new Handler(Looper.getMainLooper());
+              private final Set<Integer> tenues = new HashSet<>();   // touches gardées : leur relâchement l'est aussi
+              private Runnable repetition;
+
+              @Override protected void onServiceConnected() { active = this; }
+              @Override public void onAccessibilityEvent(AccessibilityEvent e) { }
+              @Override public void onInterrupt() { }
+
+              @Override
+              public boolean onUnbind(Intent i) {
+                  arreter();
+                  Panneau.fermerDessus();
+                  active = null;
+                  return super.onUnbind(i);
+              }
+
+              @Override
+              protected boolean onKeyEvent(KeyEvent e) {
+                  int c = e.getKeyCode();
+                  if (e.getAction() != KeyEvent.ACTION_DOWN) {
+                      arreter();
+                      return tenues.remove(c);
+                  }
+                  if (c == ETOILE) {
+                      tenues.add(c);
+                      if (e.getRepeatCount() == 0) basculer();
+                      return true;
+                  }
+                  Panneau p = Panneau.dessus;
+                  if (p == null) return false;
+                  // Accueil, YouTube, Netflix, marche/arrêt, assistant : le panneau s'efface, la touche fait son travail
+                  if (c == KeyEvent.KEYCODE_HOME || c == 190 || c == 191 || c == KeyEvent.KEYCODE_POWER || c == KeyEvent.KEYCODE_ASSIST) {
+                      Panneau.fermerDessus();
+                      return false;
+                  }
+                  if (!p.touche(e)) return false;
+                  tenues.add(c);
+                  arreter();
+                  if (c >= KeyEvent.KEYCODE_DPAD_UP && c <= KeyEvent.KEYCODE_DPAD_RIGHT) {   // flèche maintenue : on défile
+                      repetition = new Runnable() {
+                          @Override public void run() {
+                              if (Panneau.dessus != p) return;
+                              p.touche(e);
+                              fil.postDelayed(this, 90);
+                          }
+                      };
+                      fil.postDelayed(repetition, 450);
+                  }
+                  return true;
+              }
+
+              private void arreter() { if (repetition != null) { fil.removeCallbacks(repetition); repetition = null; } }
+
+              private void basculer() {
+                  if (Panneau.dessus != null) Panneau.fermerDessus();
+                  else Panneau.ouvrirDessus(this, true);
               }
           }
           FIN_FICHIER
