@@ -120,6 +120,7 @@ jobs:
                   <package android:name="com.canal.android.canal" />
                   <package android:name="tv.molotov.app" />
                   <package android:name="fr.streamhub.tv" />
+                  <package android:name="com.ottplay.ottplay" />
               </queries>
               <application
                   android:label="Guide TV"
@@ -309,17 +310,25 @@ jobs:
 
               private final WebView web;
               private final String sorte;
+              private final String page;   // /tele : le guide ; /tele?rappel : la question de « Ma soirée » seule
               private final Runnable fermer;
               private final Handler fil = new Handler(Looper.getMainLooper());
 
-              private static final int PORT = 8097;
+              static final int PORT = 8097;
               private static final String PREMIERE = "192.168.0.184";   // essayée en premier, avant la recherche
               private volatile boolean fini;
 
+              static String pi(Context c) { return c.getSharedPreferences("guide", 0).getString("pi", PREMIERE); }
+
+              void js(String code) { web.evaluateJavascript(code, null); }
+
               static String mode(Context c) { return c.getSharedPreferences("guide", 0).getString("mode", "auto"); }
 
-              Panneau(Context c, String sorte, Runnable fermer) {
+              Panneau(Context c, String sorte, Runnable fermer) { this(c, sorte, fermer, "/tele"); }
+
+              Panneau(Context c, String sorte, Runnable fermer, String page) {
                   super(c);
+                  this.page = page;
                   this.sorte = sorte;
                   this.fermer = fermer;
                   setFocusableInTouchMode(true);
@@ -350,14 +359,16 @@ jobs:
               static long ouvertA;   // heure d'ouverture, pour ignorer un double signal de la même touche
 
               /* service : posé par la touche étoile. Le panneau ne prend pas le focus, la chaîne ne voit rien. */
-              static boolean ouvrirDessus(Context app, boolean service) {
+              static boolean ouvrirDessus(Context app, boolean service) { return ouvrirDessus(app, service, "/tele"); }
+
+              static boolean ouvrirDessus(Context app, boolean service, String page) {
                   WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -1,
                           service ? WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY : WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                           (service ? WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE : 0)
                                   | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                           PixelFormat.TRANSLUCENT);
                   p.setTitle("Guide TV");
-                  Panneau v = new Panneau(app, "dessus", Panneau::fermerDessus);
+                  Panneau v = new Panneau(app, "dessus", Panneau::fermerDessus, page);
                   try {
                       app.getSystemService(WindowManager.class).addView(v, p);
                   } catch (RuntimeException e) {   // autorisation retirée entre-temps
@@ -409,8 +420,9 @@ jobs:
               }
 
               private void connecter() {
-                  String connue = getContext().getSharedPreferences("guide", 0).getString("pi", PREMIERE);
+                  String connue = pi(getContext());
                   int r = essayer(connue, 1500);
+                  if (r != 1 && !page.equals("/tele")) { fil.post(fermer); return; }   // un rappel ne montre jamais d'erreur
                   if (r == 0) {
                       afficher("file:///android_asset/absent.html#cherche");
                       connue = chercher();
@@ -418,7 +430,7 @@ jobs:
                   }
                   if (r == 1) {
                       getContext().getSharedPreferences("guide", 0).edit().putString("pi", connue).apply();
-                      afficher("http://" + connue + ":" + PORT + "/tele");
+                      afficher("http://" + connue + ":" + PORT + page);
                   } else {
                       afficher("file:///android_asset/absent.html#" + (r == 2 ? "ancien" : "absent"));
                       String k = r == 2 ? "ancien" : "absent";
@@ -494,20 +506,25 @@ jobs:
 
                   /* Ouvre le lien de la chaîne dans l'appli, sinon l'accueil de l'appli. */
                   @JavascriptInterface public boolean ouvrir(String lien, String paquet) {
-                      boolean ok = !lien.isEmpty() && lancer(new Intent(Intent.ACTION_VIEW, Uri.parse(lien)).setPackage(paquet));
-                      if (!ok) {
-                          Intent i = getContext().getPackageManager().getLeanbackLaunchIntentForPackage(paquet);
-                          if (i == null) i = getContext().getPackageManager().getLaunchIntentForPackage(paquet);
-                          ok = i != null && lancer(i);
-                      }
+                      boolean ok = ouvrirAppli(getContext(), lien, paquet);
                       if (ok) fil.postDelayed(fermer, 300);
                       return ok;
                   }
 
-                  private boolean lancer(Intent i) {
-                      try { getContext().startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }
-                      catch (ActivityNotFoundException | SecurityException e) { return false; }
-                  }
+                  private boolean lancer(Intent i) { return Panneau.lancer(getContext(), i); }
+              }
+
+              private static boolean lancer(Context c, Intent i) {
+                  try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; }
+                  catch (ActivityNotFoundException | SecurityException e) { return false; }
+              }
+
+              /* Ouvre le lien de la chaîne dans l'appli, sinon l'accueil de l'appli. */
+              static boolean ouvrirAppli(Context c, String lien, String paquet) {
+                  if (!lien.isEmpty() && lancer(c, new Intent(Intent.ACTION_VIEW, Uri.parse(lien)).setPackage(paquet))) return true;
+                  Intent i = c.getPackageManager().getLeanbackLaunchIntentForPackage(paquet);
+                  if (i == null) i = c.getPackageManager().getLaunchIntentForPackage(paquet);
+                  return i != null && lancer(c, i);
               }
           }
           FIN_FICHIER
@@ -534,13 +551,21 @@ jobs:
               private final Set<Integer> tenues = new HashSet<>();   // touches gardées : leur relâchement l'est aussi
               private Runnable repetition;
 
-              @Override protected void onServiceConnected() { active = this; }
+              private Rappels rappels;
+
+              @Override
+              protected void onServiceConnected() {
+                  active = this;
+                  if (rappels == null) rappels = new Rappels(this);
+              }
+
               @Override public void onAccessibilityEvent(AccessibilityEvent e) { }
               @Override public void onInterrupt() { }
 
               @Override
               public boolean onUnbind(Intent i) {
                   arreter();
+                  if (rappels != null) { rappels.arreter(); rappels = null; }
                   Panneau.fermerDessus();
                   active = null;
                   return super.onUnbind(i);
@@ -586,6 +611,123 @@ jobs:
               private void basculer() {
                   if (Panneau.dessus != null) Panneau.fermerDessus();
                   else Panneau.ouvrirDessus(this, true);
+              }
+          }
+          FIN_FICHIER
+          cat > $P/java/fr/guidetv/panneau/Rappels.java <<'FIN_FICHIER'
+          package fr.guidetv.panneau;
+
+          import android.content.Context;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.os.PowerManager;
+          import android.os.SystemClock;
+          import android.widget.Toast;
+
+          import org.json.JSONException;
+          import org.json.JSONObject;
+
+          import java.io.ByteArrayOutputStream;
+          import java.io.IOException;
+          import java.io.InputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.util.HashMap;
+          import java.util.Map;
+          import java.util.concurrent.Executors;
+          import java.util.concurrent.ScheduledExecutorService;
+          import java.util.concurrent.TimeUnit;
+
+          /* « Ma soirée » : demande au Raspberry Pi, toutes les 8 s, s'il y a une question à poser ou une chaîne validée à ouvrir. */
+          class Rappels {
+              private final Context c;
+              private final Handler fil = new Handler(Looper.getMainLooper());
+              private final ScheduledExecutorService x = Executors.newSingleThreadScheduledExecutor();
+              private final Map<String, Long> poses = new HashMap<>();     // question -> dernière fois qu'elle a été affichée
+              private final Map<String, Integer> fois = new HashMap<>();
+              private final Map<String, Boolean> prevues = new HashMap<>();   // chaînes dont l'ouverture est programmée
+              private volatile boolean fini;
+
+              Rappels(Context c) {
+                  this.c = c;
+                  x.scheduleWithFixedDelay(this::voir, 3, 8, TimeUnit.SECONDS);
+              }
+
+              void arreter() { fini = true; x.shutdownNow(); fil.removeCallbacksAndMessages(null); }
+
+              private boolean allume() { return c.getSystemService(PowerManager.class).isInteractive(); }
+
+              /* GET si corps est nul, sinon POST */
+              private JSONObject appeler(String chemin, JSONObject corps) throws IOException, JSONException {
+                  HttpURLConnection h = (HttpURLConnection) new URL("http://" + Panneau.pi(c) + ":" + Panneau.PORT + chemin).openConnection();
+                  try {
+                      h.setConnectTimeout(3000);
+                      h.setReadTimeout(6000);
+                      if (corps != null) {
+                          h.setDoOutput(true);
+                          h.setRequestProperty("Content-Type", "application/json");
+                          h.setRequestProperty("X-Guide", "1");
+                          h.getOutputStream().write(corps.toString().getBytes("UTF-8"));
+                      }
+                      InputStream i = h.getInputStream();
+                      ByteArrayOutputStream o = new ByteArrayOutputStream();
+                      byte[] b = new byte[8192];
+                      for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n);
+                      return new JSONObject(o.toString("UTF-8"));
+                  } finally {
+                      h.disconnect();
+                  }
+              }
+
+              private void voir() {
+                  try {
+                      boolean allume = allume();
+                      JSONObject j = appeler("/api/rappel?ecran=" + (allume ? 1 : 0), null);
+                      if (!allume || fini) return;
+                      JSONObject q = j.optJSONObject("q"), o = j.optJSONObject("ouvrir");
+                      if (q != null) question(q.getString("id"), q.getInt("dans"));
+                      if (o != null) programmer(o);
+                  } catch (IOException | JSONException | RuntimeException e) { /* Raspberry Pi absent ou guide trop ancien : on réessaiera */ }
+              }
+
+              /* Affichée au moment du rappel, puis une seconde fois juste avant le début si elle est restée sans réponse. */
+              private void question(String id, int dans) {
+                  long t = SystemClock.elapsedRealtime();
+                  int n = fois.containsKey(id) ? fois.get(id) : 0;
+                  if (n >= 2 || (n == 1 && (dans > 60 || t - poses.get(id) < 60000))) return;
+                  fois.put(id, n + 1);
+                  poses.put(id, t);
+                  fil.post(() -> {
+                      if (fini) return;
+                      if (Panneau.dessus != null) Panneau.dessus.js("window.rappeler&&rappeler()");
+                      else Panneau.ouvrirDessus(c, true, "/tele?rappel");
+                  });
+              }
+
+              private void programmer(JSONObject o) throws JSONException {
+                  String id = o.getString("id"), nom = o.getString("nom");
+                  int dans = o.getInt("dans");
+                  if (prevues.put(id, true) != null) return;
+                  if (dans > 5) fil.postDelayed(() -> Toast.makeText(c, nom + " dans quelques secondes", Toast.LENGTH_LONG).show(), Math.max(0, dans - 10) * 1000L);
+                  x.schedule(() -> ouvrir(id), Math.max(0, dans - 3), TimeUnit.SECONDS);
+              }
+
+              private void ouvrir(String id) {
+                  try {
+                      // Relu juste avant : le programme a pu être retiré ou refusé entre-temps
+                      JSONObject o = appeler("/api/rappel?ecran=" + (allume() ? 1 : 0), null).optJSONObject("ouvrir");
+                      if (o == null || !o.getString("id").equals(id) || !allume()) { prevues.remove(id); return; }
+                      String lien = o.getString("lien"), paquet = o.getString("paquet");
+                      fil.post(() -> {
+                          if (fini) return;
+                          Panneau.fermerDessus();
+                          boolean ok = Panneau.ouvrirAppli(c, lien, paquet);
+                          x.execute(() -> {
+                              try { appeler("/api/soiree", new JSONObject().put("action", "ouvert").put("id", id).put("ok", ok)); }
+                              catch (IOException | JSONException e) { /* le Raspberry Pi prendra le relais */ }
+                          });
+                      });
+                  } catch (IOException | JSONException | RuntimeException e) { prevues.remove(id); }
               }
           }
           FIN_FICHIER
